@@ -2996,6 +2996,9 @@ bool PragaProject::interpolationMeteoGrid(meteoVariable myVar, frequencyType myF
 
             meteoGridDbHandler->meteoGrid()->spatialAggregateMeteoGrid(myVar, daily, myTime.date, myTime.getHour(), myTime.getMinutes(),
                                                                        &DEM, getPragaMapFromVar(myVar), interpolationSettings.getMeteoGridAggrMethod());
+
+            if (myVar == dailyAirTemperatureMax || myVar == dailyAirTemperatureMin) {
+                meteoGridDbHandler->meteoGrid()->fixDailyThermalConsistency(myTime.date);}
         }
     }
     else
