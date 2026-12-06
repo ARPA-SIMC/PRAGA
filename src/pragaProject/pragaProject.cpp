@@ -527,13 +527,15 @@ bool PragaProject::saveGrid(meteoVariable myVar, frequencyType myFrequency, cons
                     {
                         this->meteoGridDbHandler->saveCellCurrentGridDaily(errorString, QString::fromStdString(id),
                                                                            QDate(myTime.date.year, myTime.date.month, myTime.date.day),
-                                                                           this->meteoGridDbHandler->getDailyVarCode(myVar), this->meteoGridDbHandler->meteoGrid()->meteoPoint(row,col).currentValue);
+                                                                           this->meteoGridDbHandler->getDailyVarCode(myVar),
+                                                                           this->meteoGridDbHandler->meteoGrid()->getMeteoPoint(row,col).currentValue);
                     }
                     else
                     {
                         this->meteoGridDbHandler->saveCellCurrentGridDailyFF(errorString, QString::fromStdString(id),
                                                                              QDate(myTime.date.year, myTime.date.month, myTime.date.day),
-                                                                             QString::fromStdString(this->meteoGridDbHandler->getDailyPragaName(myVar)), this->meteoGridDbHandler->meteoGrid()->meteoPoint(row,col).currentValue);
+                                                                             QString::fromStdString(this->meteoGridDbHandler->getDailyPragaName(myVar)),
+                                                                             this->meteoGridDbHandler->meteoGrid()->getMeteoPoint(row,col).currentValue);
                     }
                 }
             }
@@ -562,7 +564,7 @@ bool PragaProject::saveGrid(meteoVariable myVar, frequencyType myFrequency, cons
                                                                       QDateTime(QDate(myTime.date.year, myTime.date.month, myTime.date.day),
                                                                       QTime(myTime.getHour(), myTime.getMinutes(), myTime.getSeconds()), QTimeZone::utc()),
                                                                       meteoGridDbHandler->getHourlyVarCode(myVar),
-                                                                      meteoGridDbHandler->meteoGrid()->meteoPoint(row,col).currentValue);
+                                                                      meteoGridDbHandler->meteoGrid()->getMeteoPoint(row,col).currentValue);
                     }
                     else
                     {
@@ -570,7 +572,7 @@ bool PragaProject::saveGrid(meteoVariable myVar, frequencyType myFrequency, cons
                                                                         QDateTime(QDate(myTime.date.year, myTime.date.month, myTime.date.day),
                                                                         QTime(myTime.getHour(), myTime.getMinutes(), myTime.getSeconds()), QTimeZone::utc()),
                                                                         QString::fromStdString(meteoGridDbHandler->getHourlyPragaName(myVar)),
-                                                                        meteoGridDbHandler->meteoGrid()->meteoPoint(row,col).currentValue);
+                                                                        meteoGridDbHandler->meteoGrid()->getMeteoPoint(row,col).currentValue);
                     }
                 }
             }
@@ -3678,7 +3680,8 @@ bool PragaProject::dbMeteoGridMissingData(QDate myFirstDate, QDate myLastDate, m
                 {
                     if (myFreq == daily)
                     {
-                        if (isEqual(meteoGridDbHandler->meteoGrid()->meteoPoint(row, col).getMeteoPointValueD(getCrit3DDate(myDate), myVar, meteoSettings), NODATA))
+                        if (isEqual(meteoGridDbHandler->meteoGrid()->getMeteoPoint(row, col).getMeteoPointValueD(getCrit3DDate(myDate),
+                                                                                                                 myVar, meteoSettings), NODATA))
                         {
                             if (dateList.indexOf(myDate) == -1)
                             {
@@ -3691,7 +3694,8 @@ bool PragaProject::dbMeteoGridMissingData(QDate myFirstDate, QDate myLastDate, m
                     {
                         for (myHour = 1; myHour <= 24; myHour++)
                         {
-                            if (isEqual(meteoGridDbHandler->meteoGrid()->meteoPoint(row, col).getMeteoPointValueH(getCrit3DDate(myDate), myHour, 0, myVar), NODATA))
+                            if (isEqual(meteoGridDbHandler->meteoGrid()->getMeteoPoint(row, col).getMeteoPointValueH(getCrit3DDate(myDate),
+                                                                                                                     myHour, 0, myVar), NODATA))
                             {
                                 if (dateList.indexOf(myDate) == -1)
                                 {
@@ -4003,7 +4007,7 @@ void PragaProject::showPointStatisticsWidgetGrid(std::string id)
     if (! meteoGridDbHandler->meteoGrid()->findMeteoPointFromId(&row, &col, id))
         return;
 
-    Crit3DMeteoPoint mp = meteoGridDbHandler->meteoGrid()->meteoPoint(row, col);
+    Crit3DMeteoPoint mp = meteoGridDbHandler->meteoGrid()->getMeteoPoint(row, col);
 
     QList<Crit3DMeteoPoint> meteoPointsList;
     meteoPointsList.append(mp);
