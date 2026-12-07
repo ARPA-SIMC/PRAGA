@@ -343,8 +343,159 @@ int cmdDownload(PragaProject* myProject, const QList<QString> &argumentList)
 }
 
 
+// Parses a comma-separated list of variable names and appends them to `out`
+// (duplicates are skipped). Returns false and sets `error` on an unknown name.
+static bool parseVariableList(const QString& list, QList<meteoVariable>& out, QString& error)
+{
+    const QStringList names = list.split(",", Qt::SkipEmptyParts);
+    for (const QString& rawName : names)
+    {
+        const QString name = rawName.trimmed();
+        meteoVariable meteoVar = getMeteoVar(name.toStdString());
+
+        if (meteoVar == noMeteoVar)
+        {
+            error = "Unknown variable: " + name;
+            return false;
+        }
+
+        if (! out.contains(meteoVar))
+            out << meteoVar;
+    }
+
+    return true;
+}
+
+
 int cmdInterpolationGridPeriod(PragaProject* myProject, QList<QString> argumentList)
 {
+    if (myProject == nullptr)
+        return PRAGA_INVALID_COMMAND;
+
+    if (argumentList.size() < 2)
+    {
+        myProject->errorString = "Missing parameters for gridding";
+        return PRAGA_INVALID_COMMAND;
+    }
+
+    QDate dateIni, dateFin;
+    QList<meteoVariable> variables, aggrVariables, derivedVariables;
+    int saveInterval = 1;
+    int loadInterval = NODATA;                      // NODATA = no load interval
+    const QDate today = QDate::currentDate();
+
+    for (int i = 1; i < argumentList.size(); i++)
+    {
+        const QString& arg = argumentList.at(i);
+
+        if (arg.startsWith("-v:"))
+        {
+            if (! parseVariableList(arg.mid(3), variables, myProject->errorString))
+                return PRAGA_INVALID_COMMAND;
+        }
+        else if (arg.startsWith("-d:"))
+        {
+            if (! parseVariableList(arg.mid(3), derivedVariables, myProject->errorString))
+                return PRAGA_INVALID_COMMAND;
+        }
+        else if (arg.startsWith("-a:"))
+        {
+            if (! parseVariableList(arg.mid(3), aggrVariables, myProject->errorString))
+                return PRAGA_INVALID_COMMAND;
+        }
+        else if (arg.startsWith("-d1:"))
+        {
+            dateIni = QDate::fromString(arg.mid(4), "dd/MM/yyyy");
+            if (! dateIni.isValid())
+            {
+                myProject->errorString = "Wrong initial date: " + arg.mid(4);
+                return PRAGA_INVALID_COMMAND;
+            }
+        }
+        else if (arg.startsWith("-d2:"))
+        {
+            dateFin = QDate::fromString(arg.mid(4), "dd/MM/yyyy");
+            if (! dateFin.isValid())
+            {
+                myProject->errorString = "Wrong final date: " + arg.mid(4);
+                return PRAGA_INVALID_COMMAND;
+            }
+        }
+        else if (arg == "-yesterday")
+        {
+            dateIni = today.addDays(-1);
+            dateFin = dateIni;
+        }
+        else if (arg == "-lastweek")
+        {
+            dateFin = today.addDays(-1);
+            dateIni = dateFin.addDays(-6);
+        }
+        else if (arg.startsWith("-s:"))
+        {
+            bool ok = false;
+            saveInterval = arg.mid(3).toInt(&ok);
+            if (! ok || saveInterval < 1)
+            {
+                myProject->errorString = "Wrong saving interval number: " + arg.mid(3);
+                return PRAGA_INVALID_COMMAND;
+            }
+        }
+        else if (arg.startsWith("-l:"))
+        {
+            bool ok = false;
+            loadInterval = arg.mid(3).toInt(&ok);
+            if (! ok || loadInterval < 1)
+            {
+                myProject->errorString = "Wrong loading interval number: " + arg.mid(3);
+                return PRAGA_INVALID_COMMAND;
+            }
+        }
+        else
+        {
+            // Remove this branch if unknown options must stay silently ignored.
+            myProject->errorString = "Unknown parameter: " + arg;
+            return PRAGA_INVALID_COMMAND;
+        }
+    }
+
+    if (! dateIni.isValid())
+    {
+        myProject->errorString = "Missing initial date (use -d1:dd/MM/yyyy, -yesterday or -lastweek)";
+        return PRAGA_INVALID_COMMAND;
+    }
+
+    if (! dateFin.isValid())
+    {
+        myProject->errorString = "Missing final date (use -d2:dd/MM/yyyy, -yesterday or -lastweek)";
+        return PRAGA_INVALID_COMMAND;
+    }
+
+    if (dateIni > dateFin)
+    {
+        myProject->errorString = "Initial date is after final date";
+        return PRAGA_INVALID_COMMAND;
+    }
+
+    if (variables.isEmpty() && derivedVariables.isEmpty() && aggrVariables.isEmpty())
+    {
+        myProject->errorString = "No variables specified (use -v:, -d: or -a:)";
+        return PRAGA_INVALID_COMMAND;
+    }
+
+    if (! myProject->interpolationMeteoGridPeriod(dateIni, dateFin, variables, derivedVariables,
+                                                 aggrVariables, loadInterval, saveInterval))
+        return PRAGA_ERROR;
+
+    return PRAGA_OK;
+}
+
+
+int cmdInterpolationGridPeriod_old(PragaProject* myProject, QList<QString> argumentList)
+{
+    if (myProject == nullptr)
+        return PRAGA_INVALID_COMMAND;
+
     if (argumentList.size() < 2)
     {
         myProject->errorString = "Missing parameters for gridding";
@@ -425,7 +576,6 @@ int cmdInterpolationGridPeriod(PragaProject* myProject, QList<QString> argumentL
             saveInterval = argumentList[i].right(argumentList[i].length()-3).toInt(&parseSaveInterval);
         else if (argumentList.at(i).left(3) == "-l:")
             loadInterval = argumentList[i].right(argumentList[i].length()-3).toInt(&parseLoadInterval);
-
     }
 
     if (! dateIni.isValid())
@@ -457,6 +607,7 @@ int cmdInterpolationGridPeriod(PragaProject* myProject, QList<QString> argumentL
 
     return PRAGA_OK;
 }
+
 
 int cmdAggregationGridPeriod(PragaProject* myProject, QList<QString> argumentList)
 {
@@ -516,6 +667,7 @@ int cmdAggregationGridPeriod(PragaProject* myProject, QList<QString> argumentLis
 
     return PRAGA_OK;
 }
+
 
 int cmdHourlyDerivedVariablesGrid(PragaProject* myProject, QList<QString> argumentList)
 {

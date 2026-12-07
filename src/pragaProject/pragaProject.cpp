@@ -2947,6 +2947,7 @@ bool PragaProject::assignProxyValues(meteoVariable myVar)
     return true;
 }
 
+
 bool PragaProject::interpolationMeteoGrid(meteoVariable myVar, frequencyType myFrequency, const Crit3DTime& myTime)
 {
     if (meteoGridDbHandler == nullptr)
@@ -3055,6 +3056,7 @@ bool PragaProject::interpolationMeteoGrid(meteoVariable myVar, frequencyType myF
     return true;
 }
 
+
 bool PragaProject::interpolationMeteoGridPeriod(QDate dateIni, QDate dateFin, QList <meteoVariable> variables,
                                                 QList <meteoVariable> derivedVariables, QList <meteoVariable> aggrVariables,
                                                 int nrDaysLoading, int nrDaysSaving)
@@ -3081,7 +3083,7 @@ bool PragaProject::interpolationMeteoGridPeriod(QDate dateIni, QDate dateFin, QL
     }
 
     // check dates
-    if (dateIni.isNull() || dateFin.isNull() || dateIni > dateFin)
+    if (! dateIni.isValid() || ! dateFin.isValid()|| dateIni > dateFin)
     {
         errorString = "Wrong period";
         return false;
@@ -3139,10 +3141,8 @@ bool PragaProject::interpolationMeteoGridPeriod(QDate dateIni, QDate dateFin, QL
             errorString = "Unknown variable: " + QString::fromStdString(getMeteoVarName(myVar));
             return false;
         }
-        else if (freq == hourly)
-            hourlyDerivedVars.push_back(myVar);
-        else if (freq == daily)
-            dailyDerivedVars.push_back(myVar);
+        else if (freq == hourly) { hourlyDerivedVars.push_back(myVar); isHourly = true; }
+        else if (freq == daily)  { dailyDerivedVars.push_back(myVar);  isDaily = true; }
     }
 
     // find out if detrending needed
@@ -3211,7 +3211,8 @@ bool PragaProject::interpolationMeteoGridPeriod(QDate dateIni, QDate dateFin, QL
         if (myDate == dateIni || myDate > loadDateFin)
         {
             loadDateFin = myDate.addDays(nrDaysLoading-1);
-            if (loadDateFin > dateFin) loadDateFin = dateFin;
+            if (loadDateFin > dateFin)
+                loadDateFin = dateFin;
 
             logInfoGUI("Initializing meteo grid from " + myDate.addDays(-1).toString("yyyy-MM-dd") + " to " + loadDateFin.toString("yyyy-MM-dd"));
             meteoGridDbHandler->meteoGrid()->initializeData(getCrit3DDate(myDate.addDays(-1)), getCrit3DDate(loadDateFin), isHourly, isDaily, false);
@@ -3266,6 +3267,8 @@ bool PragaProject::interpolationMeteoGridPeriod(QDate dateIni, QDate dateFin, QL
                     deriveVariableMeteoGrid(myVar, hourly, getCrit3DTime(myDate, myHour));
                 }
             }
+
+            meteoGridDbHandler->meteoGrid()->setIsHourlyDataAvailable(true);
         }
 
         if (isDaily)
@@ -3286,6 +3289,8 @@ bool PragaProject::interpolationMeteoGridPeriod(QDate dateIni, QDate dateFin, QL
                 logInfo(QString::fromStdString(getMeteoVarName(myVar)));
                 deriveVariableMeteoGrid(myVar, daily, getCrit3DTime(myDate, 1));
             }
+
+            meteoGridDbHandler->meteoGrid()->setIsDailyDataAvailable(true);
         }
 
         if (countDaysSaving == nrDaysSaving || myDate == dateFin || myDate == loadDateFin)
@@ -3298,7 +3303,11 @@ bool PragaProject::interpolationMeteoGridPeriod(QDate dateIni, QDate dateFin, QL
 
             // saving hourly and daily meteo grid data to DB
             logInfoGUI("Saving meteo grid data from " + saveDateIni.toString("yyyy-MM-dd") + " to " + myDate.toString("yyyy-MM-dd"));
-            meteoGridDbHandler->saveGridData(errorString, QDateTime(saveDateIni, QTime(1,0,0), QTimeZone::utc()), QDateTime(myDate.addDays(1), QTime(0,0,0), QTimeZone::utc()), varToSave, meteoSettings);
+
+            if (! meteoGridDbHandler->saveGridData(errorString, QDateTime(saveDateIni, QTime(1,0,0),
+                                                    QTimeZone::utc()), QDateTime(myDate.addDays(1),
+                                                    QTime(0,0,0), QTimeZone::utc()), varToSave, meteoSettings))
+                return false;
 
             meteoGridDbHandler->meteoGrid()->emptyGridData(getCrit3DDate(saveDateIni), getCrit3DDate(myDate));
 
