@@ -2004,7 +2004,6 @@ bool MainWindow::newMeteoGrid(QString xmlName)
     if (myProject.newMeteoGridDB(xmlName))
     {
         drawMeteoGrid();
-        this->update();
         return true;
     }
     else
@@ -4849,19 +4848,18 @@ void MainWindow::on_actionFileMeteopointNewCsv_triggered()
 void MainWindow::on_actionNewMeteoGrid_triggered()
 {
     QString xmlName = QFileDialog::getOpenFileName(this, tr("New XML DB meteo grid"), "", tr("xml files (*.xml)"));
-    if (xmlName != "")
+    if (xmlName.isEmpty())
+        return;
+
+    QMessageBox::StandardButton reply;
+    reply = QMessageBox::question(this, "Are you sure?" ,
+                                  "A new meteo grid will be created.",
+                                  QMessageBox::Yes|QMessageBox::No);
+    if (reply == QMessageBox::Yes)
     {
-        QMessageBox::StandardButton reply;
-        reply = QMessageBox::question(this, "Are you sure?" ,
-                                      "A new meteo grid will be created",
-                                      QMessageBox::Yes|QMessageBox::No);
-        if (reply == QMessageBox::Yes)
-        {
-            closeMeteoGrid();
-            newMeteoGrid(xmlName);
-        }
+        closeMeteoGrid();
+        newMeteoGrid(xmlName);
     }
-    return;
 }
 
 
@@ -5423,6 +5421,7 @@ void MainWindow::on_actionFileMeteogridDelete_triggered()
         myProject.logWarning(ERROR_STR_MISSING_GRID);
         return;
     }
+
     QMessageBox::StandardButton reply;
     QString dbName = myProject.meteoGridDbHandler->db().databaseName();
     reply = QMessageBox::question(this, "WARNING" ,
@@ -5953,9 +5952,9 @@ void MainWindow::on_actionCompute_monthly_data_from_daily_triggered()
     QList <meteoVariable> varToCompute = computeMonthlyDialog.getVariables();
     QDate firstDate = computeMonthlyDialog.getDateFrom();
     QDate lastDate = computeMonthlyDialog.getDateTo();
-    if (myProject.meteoGridDbHandler->getFirstMonthlytDate().isValid() && myProject.meteoGridDbHandler->getLastMonthlyDate().isValid())
+    if (myProject.meteoGridDbHandler->getFirstMonthlyDate().isValid() && myProject.meteoGridDbHandler->getLastMonthlyDate().isValid())
     {
-        if (firstDate >= myProject.meteoGridDbHandler->getFirstMonthlytDate() || lastDate <= myProject.meteoGridDbHandler->getLastMonthlyDate())
+        if (firstDate >= myProject.meteoGridDbHandler->getFirstMonthlyDate() || lastDate <= myProject.meteoGridDbHandler->getLastMonthlyDate())
         {
             QMessageBox::StandardButton reply;
             reply = QMessageBox::question(this, "Are you sure?" ,

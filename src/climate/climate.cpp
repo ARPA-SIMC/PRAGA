@@ -2326,11 +2326,12 @@ bool preElaboration(Crit3DMeteoPointsDbHandler* meteoPointsDbHandler, Crit3DMete
 
         case dailyAirTemperatureAvg:
         {
-            if (loadDailyVarSeries_SaveOutput(meteoPointsDbHandler, meteoGridDbHandler, meteoPoint, isMeteoGrid, dailyAirTemperatureAvg, startDate, endDate, outputValues, errorStr) > 0)
-            {
-                resultOk = true;
-            }
-            else if (automaticTmed)
+            *percValue = loadDailyVarSeries_SaveOutput(meteoPointsDbHandler, meteoGridDbHandler,
+                                                       meteoPoint, isMeteoGrid, dailyAirTemperatureAvg,
+                                                       startDate, endDate, outputValues, errorStr);
+            resultOk = (*percValue > 0);
+
+            if (! resultOk && automaticTmed)
             {
                 if (loadDailyVarSeries(meteoPointsDbHandler, meteoGridDbHandler, meteoPoint, isMeteoGrid, dailyAirTemperatureMin, startDate, endDate, errorStr) > 0 )
                 {

@@ -1930,12 +1930,22 @@ bool PragaProject::averageSeriesOnZonesMeteoGrid(meteoVariable variable, meteoCo
 
     std::vector <std::vector<int>> indexRowCol(meteoGridDbHandler->gridStructure().header().nrRows, std::vector<int>(meteoGridDbHandler->gridStructure().header().nrCols, NODATA));
 
-    gis::updateMinMaxRasterGrid(zoneGrid);
-    if (zoneGrid->minimum < 0 || zoneGrid->maximum < 0)
+    if (! gis::updateMinMaxRasterGrid(zoneGrid))
     {
-        errorString = "Wrong index in the zone raster (values ​​must be positive).";
+        errorString = "Missing indices in the zone raster.";
         return false;
     }
+    if (zoneGrid->minimum < 0 || zoneGrid->maximum < 0)
+    {
+        errorString = "Wrong indices in the zone raster (values ​​must be positive).";
+        return false;
+    }
+    if (zoneGrid->maximum > 1E6)
+    {
+        errorString = "Wrong indices in the zone raster (maximum zone nr = 1 million).";
+        return false;
+    }
+
     const int maximumId = int(zoneGrid->maximum);
 
     std::vector<double> utmXvector(maximumId + 1, 0.);
@@ -2003,7 +2013,10 @@ bool PragaProject::averageSeriesOnZonesMeteoGrid(meteoVariable variable, meteoCo
 
     // load data
     unsigned int nrDays = startDate.daysTo(endDate) + 1;
-    Crit3DMeteoPoint meteoPointTemp;
+    unsigned int nrRequiredValues = nrDays;
+    if (getVarFrequency(variable) == hourly)
+        nrRequiredValues = nrDays * 24;
+
     std::vector<float> outputSeries, outputValues;
 
     int nrActiveCells = 0;
@@ -2022,6 +2035,7 @@ bool PragaProject::averageSeriesOnZonesMeteoGrid(meteoVariable variable, meteoCo
                 Crit3DMeteoPoint* meteoPoint = meteoGridDbHandler->meteoGrid()->meteoPointPointer(row, col);
 
                 // copy data to MPTemp
+                Crit3DMeteoPoint meteoPointTemp;
                 meteoPointTemp.id = meteoPoint->id;
                 meteoPointTemp.point.z = meteoPoint->point.z;
                 meteoPointTemp.latitude = meteoPoint->latitude;
@@ -2034,8 +2048,7 @@ bool PragaProject::averageSeriesOnZonesMeteoGrid(meteoVariable variable, meteoCo
                                    variable, elab1MeteoComp, startDate, endDate, outputValues,
                                    &percValue, meteoSettings, errorString))
                 {
-                    // TODO: percentage? (Problem with outputValues size)
-                    if (outputValues.size() == nrDays)
+                    if (outputValues.size() == nrRequiredValues)
                     {
                         outputSeries.insert(outputSeries.end(), outputValues.begin(), outputValues.end());
                         indexRowCol[row][col] = indexSeries;
