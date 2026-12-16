@@ -11,18 +11,15 @@
         #include "crit3dClimateList.h"
     #endif
 
-    #ifndef QSQLDATABASE_H
-        #include <QSqlDatabase>
-    #endif
+    #include <QSqlDatabase>
 
-    class QDate;
+    #include <QDate>
 
     class Crit3DClimate
     {
 
     public:
         Crit3DClimate();
-        ~Crit3DClimate();
 
         void resetParam();
 
@@ -30,11 +27,13 @@
 
         void copyParam(Crit3DClimate* myClimate);
 
-        const QSqlDatabase& db()
-        { return _db; }
+        const QSqlDatabase& db() const {
+            return _db;
+        }
 
-        void setDb(const QSqlDatabase &db)
-        { _db = db; }
+        void setDb(const QSqlDatabase &db) {
+            _db = db;
+        }
 
         QString climateElab() const;
         void setClimateElab(const QString &climateElab);
@@ -54,14 +53,24 @@
         meteoVariable variable() const;
         void setVariable(const meteoVariable &variable);
 
-        QDate genericPeriodDateStart() const;
-        void setGenericPeriodDateStart(const QDate &genericPeriodDateStart);
+        QDate genericPeriodDateStart() const {
+            return _genericPeriodDateStart;
+        }
 
-        QDate genericPeriodDateEnd() const;
-        void setGenericPeriodDateEnd(const QDate &genericPeriodDateEnd);
+        void setGenericPeriodDateStart(const QDate &genericPeriodDateStart) {
+            _genericPeriodDateStart = genericPeriodDateStart;
+        }
 
-        int nYears() const;
-        void setNYears(int nYears);
+        QDate genericPeriodDateEnd() const {
+            return _genericPeriodDateEnd;
+        }
+
+        void setGenericPeriodDateEnd(const QDate &genericPeriodDateEnd) {
+            _genericPeriodDateEnd = genericPeriodDateEnd;
+        }
+
+        int nYears() const { return _nYears; }
+        void setNYears(int nYears) { _nYears = nYears; }
 
         QString elab1() const;
         void setElab1(const QString &elab1);
@@ -87,8 +96,6 @@
         QString periodStr() const;
         void setPeriodStr(const QString &periodStr);
 
-        Crit3DElaborationSettings *getElabSettings() const;
-        void setElabSettings(Crit3DElaborationSettings *value);
 
         meteoVariable getCurrentVar() const;
         void setCurrentVar(const meteoVariable &currentVar);
@@ -105,8 +112,15 @@
         climatePeriod getCurrentPeriodType() const;
         void setCurrentPeriodType(const climatePeriod &currentPeriodType);
 
-        Crit3DClimateList *getListElab() const;
-        void setListElab(Crit3DClimateList *value);
+        Crit3DElaborationSettings& getElabSettings() {
+            return elabSettings;
+        }
+        void setElabSettings(const Crit3DElaborationSettings &value);
+
+        Crit3DClimateList& getListElab() {
+            return listElab;
+        }
+        void setListElab(const Crit3DClimateList &value);
         void resetListElab();
 
         int getParam1ClimateIndex() const;
@@ -144,7 +158,6 @@
         float _param2;
         bool _dailyCumulated;
         int _offset;
-        Crit3DElaborationSettings *elabSettings;
 
         meteoVariable _currentVar;
         climatePeriod _currentPeriodType;
@@ -152,7 +165,8 @@
         int _currentYearStart;
         int _currentYearEnd;
 
-        Crit3DClimateList *listElab;
+        Crit3DElaborationSettings elabSettings;
+        Crit3DClimateList listElab;
     };
 
 

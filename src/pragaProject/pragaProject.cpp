@@ -24,6 +24,7 @@
 #include <QFile>
 #include <QDir>
 #include <QtSql>
+#include <QTimeZone>
 
 PragaProject::PragaProject()
 {
@@ -126,23 +127,23 @@ bool PragaProject::loadPragaSettings()
         if (group == "elaboration")
         {
             parametersSettings->beginGroup(group);
-            Crit3DElaborationSettings* elabSettings = clima->getElabSettings();
+            Crit3DElaborationSettings elabSettings = clima->getElabSettings();
 
             if (parametersSettings->contains("anomaly_pts_max_distance") && !parametersSettings->value("anomaly_pts_max_distance").toString().isEmpty())
             {
-                elabSettings->setAnomalyPtsMaxDistance(parametersSettings->value("anomaly_pts_max_distance").toFloat());
+                elabSettings.setAnomalyPtsMaxDistance(parametersSettings->value("anomaly_pts_max_distance").toFloat());
             }
             if (parametersSettings->contains("anomaly_pts_max_delta_z") && !parametersSettings->value("anomaly_pts_max_delta_z").toString().isEmpty())
             {
-                elabSettings->setAnomalyPtsMaxDeltaZ(parametersSettings->value("anomaly_pts_max_delta_z").toFloat());
+                elabSettings.setAnomalyPtsMaxDeltaZ(parametersSettings->value("anomaly_pts_max_delta_z").toFloat());
             }
             if (parametersSettings->contains("grid_min_coverage") && !parametersSettings->value("grid_min_coverage").toString().isEmpty())
             {
-                elabSettings->setGridMinCoverage(parametersSettings->value("grid_min_coverage").toFloat());
+                elabSettings.setGridMinCoverage(parametersSettings->value("grid_min_coverage").toFloat());
             }
             if (parametersSettings->contains("merge_joint_stations") && !parametersSettings->value("merge_joint_stations").toString().isEmpty())
             {
-                elabSettings->setMergeJointStations(parametersSettings->value("merge_joint_stations").toBool());
+                elabSettings.setMergeJointStations(parametersSettings->value("merge_joint_stations").toBool());
             }
 
             parametersSettings->endGroup();
@@ -526,13 +527,15 @@ bool PragaProject::saveGrid(meteoVariable myVar, frequencyType myFrequency, cons
                     {
                         this->meteoGridDbHandler->saveCellCurrentGridDaily(errorString, QString::fromStdString(id),
                                                                            QDate(myTime.date.year, myTime.date.month, myTime.date.day),
-                                                                           this->meteoGridDbHandler->getDailyVarCode(myVar), this->meteoGridDbHandler->meteoGrid()->meteoPoint(row,col).currentValue);
+                                                                           this->meteoGridDbHandler->getDailyVarCode(myVar),
+                                                                           this->meteoGridDbHandler->meteoGrid()->getMeteoPoint(row,col).currentValue);
                     }
                     else
                     {
                         this->meteoGridDbHandler->saveCellCurrentGridDailyFF(errorString, QString::fromStdString(id),
                                                                              QDate(myTime.date.year, myTime.date.month, myTime.date.day),
-                                                                             QString::fromStdString(this->meteoGridDbHandler->getDailyPragaName(myVar)), this->meteoGridDbHandler->meteoGrid()->meteoPoint(row,col).currentValue);
+                                                                             QString::fromStdString(this->meteoGridDbHandler->getDailyPragaName(myVar)),
+                                                                             this->meteoGridDbHandler->meteoGrid()->getMeteoPoint(row,col).currentValue);
                     }
                 }
             }
@@ -546,21 +549,30 @@ bool PragaProject::saveGrid(meteoVariable myVar, frequencyType myFrequency, cons
             infoStep = setProgressBar(infoStr, this->meteoGridDbHandler->gridStructure().header().nrRows);
         }
 
-        for (int row = 0; row < this->meteoGridDbHandler->gridStructure().header().nrRows; row++)
+        for (int row = 0; row < meteoGridDbHandler->gridStructure().header().nrRows; row++)
         {
             if (showInfo && (row % infoStep) == 0)
                 updateProgressBar(row);
-            for (int col = 0; col < this->meteoGridDbHandler->gridStructure().header().nrCols; col++)
+
+            for (int col = 0; col < meteoGridDbHandler->gridStructure().header().nrCols; col++)
             {
-                if (this->meteoGridDbHandler->meteoGrid()->getMeteoPointActiveId(row, col, id))
+                if (meteoGridDbHandler->meteoGrid()->getMeteoPointActiveId(row, col, id))
                 {
-                    if (!this->meteoGridDbHandler->gridStructure().isFixedFields())
+                    if (! meteoGridDbHandler->gridStructure().isFixedFields())
                     {
-                        this->meteoGridDbHandler->saveCellCurrentGridHourly(errorString, QString::fromStdString(id), QDateTime(QDate(myTime.date.year, myTime.date.month, myTime.date.day), QTime(myTime.getHour(), myTime.getMinutes(), myTime.getSeconds()), Qt::UTC), this->meteoGridDbHandler->getHourlyVarCode(myVar), this->meteoGridDbHandler->meteoGrid()->meteoPoint(row,col).currentValue);
+                        meteoGridDbHandler->saveCellCurrentGridHourly(errorString, QString::fromStdString(id),
+                                                                      QDateTime(QDate(myTime.date.year, myTime.date.month, myTime.date.day),
+                                                                      QTime(myTime.getHour(), myTime.getMinutes(), myTime.getSeconds()), QTimeZone::utc()),
+                                                                      meteoGridDbHandler->getHourlyVarCode(myVar),
+                                                                      meteoGridDbHandler->meteoGrid()->getMeteoPoint(row,col).currentValue);
                     }
                     else
                     {
-                        this->meteoGridDbHandler->saveCellCurrentGridHourlyFF(errorString, QString::fromStdString(id), QDateTime(QDate(myTime.date.year, myTime.date.month, myTime.date.day), QTime(myTime.getHour(), myTime.getMinutes(), myTime.getSeconds()), Qt::UTC), QString::fromStdString(this->meteoGridDbHandler->getHourlyPragaName(myVar)), this->meteoGridDbHandler->meteoGrid()->meteoPoint(row,col).currentValue);
+                        meteoGridDbHandler->saveCellCurrentGridHourlyFF(errorString, QString::fromStdString(id),
+                                                                        QDateTime(QDate(myTime.date.year, myTime.date.month, myTime.date.day),
+                                                                        QTime(myTime.getHour(), myTime.getMinutes(), myTime.getSeconds()), QTimeZone::utc()),
+                                                                        QString::fromStdString(meteoGridDbHandler->getHourlyPragaName(myVar)),
+                                                                        meteoGridDbHandler->meteoGrid()->getMeteoPoint(row,col).currentValue);
                     }
                 }
             }
@@ -1039,10 +1051,6 @@ bool PragaProject::elaborationCyclePoints(bool isAnomaly, bool showInfo)
             meteoPointTemp->latitude = meteoPoints[i].latitude;
             meteoPointTemp->elaboration = meteoPoints[i].elaboration;
 
-            // meteoPointTemp should be init
-            meteoPointTemp->nrObsDataDaysH = 0;
-            meteoPointTemp->nrObsDataDaysD = 0;
-
             if (showInfo && (i % infoStep) == 0)
                 updateProgressBar(i);
 
@@ -1115,10 +1123,6 @@ bool PragaProject::elaborationCyclePointsHourly(bool showInfo)
             meteoPointTemp->point.z = meteoPoints[i].point.z;
             meteoPointTemp->latitude = meteoPoints[i].latitude;
 
-            // meteoPointTemp should be init
-            meteoPointTemp->nrObsDataDaysH = 0;
-            meteoPointTemp->nrObsDataDaysD = 0;
-
             if  (elaborationOnPointHourly(meteoPointsDbHandler, nullptr, meteoPointTemp,
                                          isMeteoGrid, currentElaboration, meteoSettings, errorString))
             {
@@ -1184,10 +1188,6 @@ bool PragaProject::elaborationCycleGridHourly(bool showInfo)
                 meteoPointTemp->id = meteoPoint->id;
                 meteoPointTemp->point.z = meteoPoint->point.z;
                 meteoPointTemp->latitude = meteoPoint->latitude;
-
-                // meteoPointTemp should be init
-                meteoPointTemp->nrObsDataDaysH = 0;
-                meteoPointTemp->nrObsDataDaysD = 0;
 
                 bool isMeteoGrid = true;
                 if  (elaborationOnPointHourly(nullptr, meteoGridDbHandler, meteoPointTemp,
@@ -1379,10 +1379,6 @@ bool PragaProject::elaborationCycleGridDaily(bool isAnomaly, bool showInfo)
                 meteoPointTemp.latitude = meteoPoint->latitude;
                 meteoPointTemp.elaboration = meteoPoint->elaboration;
 
-                // meteoPoint should be init
-                meteoPointTemp.nrObsDataDaysH = 0;
-                meteoPointTemp.nrObsDataDaysD = 0;
-
                 QString myErrorStr;
                 if (isAnomaly && currentClimate->getIsClimateAnomalyFromDb())
                 {
@@ -1445,10 +1441,10 @@ bool PragaProject::climateCyclePoints(bool showInfo)
         infoStep = setProgressBar(infoStr, (int)meteoPoints.size());
     }
     // parser all the list
-    Crit3DClimateList* climateList = clima->getListElab();
+    Crit3DClimateList climateList = clima->getListElab();
 
     errorString = "";
-    climateList->parserElaboration(errorString);
+    climateList.parserElaboration(errorString);
     if (! errorString.isEmpty())
     {
         logError();
@@ -1472,30 +1468,30 @@ bool PragaProject::climateCyclePoints(bool showInfo)
 
             std::vector<float> outputValues;
 
-            for (int j = 0; j < climateList->listClimateElab().size(); j++)
+            for (int j = 0; j < climateList.listClimateElab().size(); j++)
             {
                 clima->resetParam();
-                clima->setClimateElab(climateList->listClimateElab().at(j));
+                clima->setClimateElab(climateList.listClimateElab().at(j));
 
-                if (climateList->listClimateElab().at(j)!= nullptr)
+                if (climateList.listClimateElab().at(j)!= nullptr)
                 {
                     // copy current elaboration to clima
-                    clima->setDailyCumulated(climateList->listDailyCumulated()[j]);
-                    clima->setYearStart(climateList->listYearStart().at(j));
-                    clima->setYearEnd(climateList->listYearEnd().at(j));
-                    clima->setPeriodType(climateList->listPeriodType().at(j));
-                    clima->setPeriodStr(climateList->listPeriodStr().at(j));
-                    clima->setGenericPeriodDateStart(climateList->listGenericPeriodDateStart().at(j));
-                    clima->setGenericPeriodDateEnd(climateList->listGenericPeriodDateEnd().at(j));
-                    clima->setNYears(climateList->listNYears().at(j));
-                    clima->setVariable(climateList->listVariable().at(j));
-                    clima->setElab1(climateList->listElab1().at(j));
-                    clima->setElab2(climateList->listElab2().at(j));
-                    clima->setParam1(climateList->listParam1().at(j));
-                    clima->setParam2(climateList->listParam2().at(j));
-                    clima->setParam1IsClimate(climateList->listParam1IsClimate().at(j));
-                    clima->setParam1ClimateField(climateList->listParam1ClimateField().at(j));
-                    clima->setOffset(climateList->listOffset().at(j));
+                    clima->setDailyCumulated(climateList.listDailyCumulated()[j]);
+                    clima->setYearStart(climateList.listYearStart().at(j));
+                    clima->setYearEnd(climateList.listYearEnd().at(j));
+                    clima->setPeriodType(climateList.listPeriodType().at(j));
+                    clima->setPeriodStr(climateList.listPeriodStr().at(j));
+                    clima->setGenericPeriodDateStart(climateList.listGenericPeriodDateStart().at(j));
+                    clima->setGenericPeriodDateEnd(climateList.listGenericPeriodDateEnd().at(j));
+                    clima->setNYears(climateList.listNYears().at(j));
+                    clima->setVariable(climateList.listVariable().at(j));
+                    clima->setElab1(climateList.listElab1().at(j));
+                    clima->setElab2(climateList.listElab2().at(j));
+                    clima->setParam1(climateList.listParam1().at(j));
+                    clima->setParam2(climateList.listParam2().at(j));
+                    clima->setParam1IsClimate(climateList.listParam1IsClimate().at(j));
+                    clima->setParam1ClimateField(climateList.listParam1ClimateField().at(j));
+                    clima->setOffset(climateList.listOffset().at(j));
 
                     if (clima->periodType() == genericPeriod)
                     {
@@ -1578,10 +1574,10 @@ bool PragaProject::climateCycleGrid(bool showInfo)
     }
 
     // parser all the list
-    Crit3DClimateList* climateList = clima->getListElab();
+    Crit3DClimateList climateList = clima->getListElab();
 
     errorString = "";
-    climateList->parserElaboration(errorString);
+    climateList.parserElaboration(errorString);
     if (! errorString.isEmpty())
     {
         logError();
@@ -1607,30 +1603,30 @@ bool PragaProject::climateCycleGrid(bool showInfo)
                changeDataSet = true;
                std::vector<float> outputValues;
 
-               for (int j = 0; j < climateList->listClimateElab().size(); j++)
+               for (int j = 0; j < climateList.listClimateElab().size(); j++)
                {
                    clima->resetParam();
-                   clima->setClimateElab(climateList->listClimateElab().at(j));
+                   clima->setClimateElab(climateList.listClimateElab().at(j));
 
-                   if (climateList->listClimateElab().at(j)!= nullptr)
+                   if (climateList.listClimateElab().at(j)!= nullptr)
                    {
                        // copy current elaboration to clima
-                       clima->setDailyCumulated(climateList->listDailyCumulated()[j]);
-                       clima->setYearStart(climateList->listYearStart().at(j));
-                       clima->setYearEnd(climateList->listYearEnd().at(j));
-                       clima->setPeriodType(climateList->listPeriodType().at(j));
-                       clima->setPeriodStr(climateList->listPeriodStr().at(j));
-                       clima->setGenericPeriodDateStart(climateList->listGenericPeriodDateStart().at(j));
-                       clima->setGenericPeriodDateEnd(climateList->listGenericPeriodDateEnd().at(j));
-                       clima->setNYears(climateList->listNYears().at(j));
-                       clima->setVariable(climateList->listVariable().at(j));
-                       clima->setElab1(climateList->listElab1().at(j));
-                       clima->setElab2(climateList->listElab2().at(j));
-                       clima->setParam1(climateList->listParam1().at(j));
-                       clima->setParam2(climateList->listParam2().at(j));
-                       clima->setParam1IsClimate(climateList->listParam1IsClimate().at(j));
-                       clima->setParam1ClimateField(climateList->listParam1ClimateField().at(j));
-                       clima->setOffset(climateList->listOffset().at(j));
+                       clima->setDailyCumulated(climateList.listDailyCumulated()[j]);
+                       clima->setYearStart(climateList.listYearStart().at(j));
+                       clima->setYearEnd(climateList.listYearEnd().at(j));
+                       clima->setPeriodType(climateList.listPeriodType().at(j));
+                       clima->setPeriodStr(climateList.listPeriodStr().at(j));
+                       clima->setGenericPeriodDateStart(climateList.listGenericPeriodDateStart().at(j));
+                       clima->setGenericPeriodDateEnd(climateList.listGenericPeriodDateEnd().at(j));
+                       clima->setNYears(climateList.listNYears().at(j));
+                       clima->setVariable(climateList.listVariable().at(j));
+                       clima->setElab1(climateList.listElab1().at(j));
+                       clima->setElab2(climateList.listElab2().at(j));
+                       clima->setParam1(climateList.listParam1().at(j));
+                       clima->setParam2(climateList.listParam2().at(j));
+                       clima->setParam1IsClimate(climateList.listParam1IsClimate().at(j));
+                       clima->setParam1ClimateField(climateList.listParam1ClimateField().at(j));
+                       clima->setOffset(climateList.listOffset().at(j));
 
                        if (clima->periodType() == genericPeriod)
                        {
@@ -1897,17 +1893,18 @@ bool PragaProject::downloadHourlyDataArkimet(QList<QString> variables, QDate sta
         }
     }
 
-    if (dbPointsFileName != "")
+    bool isOk = true;
+    if (! dbPointsFileName.isEmpty())
         if (! loadMeteoPointsDB(dbPointsFileName))
         {
             errorString = "load Meteo Points DB failed:\n" + dbPointsFileName;
             errorType = ERROR_DBPOINT;
-            logError();
-            return false;
+            isOk = false;
         }
 
     delete myDownload;
-    return true;
+
+    return isOk;
 }
 
 
@@ -1926,32 +1923,42 @@ bool PragaProject::averageSeriesOnZonesMeteoGrid(meteoVariable variable, meteoCo
         logInfoGUI("Assign aggregation points...");
     }
 
-    std::vector <std::vector<int> > meteoGridRow(zoneGrid->header->nrRows, std::vector<int>(zoneGrid->header->nrCols, NODATA));
-    std::vector <std::vector<int> > meteoGridCol(zoneGrid->header->nrRows, std::vector<int>(zoneGrid->header->nrCols, NODATA));
+    std::vector <std::vector<int> > meteoGridRow(zoneGrid->header.nrRows, std::vector<int>(zoneGrid->header.nrCols, NODATA));
+    std::vector <std::vector<int> > meteoGridCol(zoneGrid->header.nrRows, std::vector<int>(zoneGrid->header.nrCols, NODATA));
 
     meteoGridDbHandler->meteoGrid()->saveRowColfromZone(zoneGrid, meteoGridRow, meteoGridCol);
 
     std::vector <std::vector<int>> indexRowCol(meteoGridDbHandler->gridStructure().header().nrRows, std::vector<int>(meteoGridDbHandler->gridStructure().header().nrCols, NODATA));
 
-    gis::updateMinMaxRasterGrid(zoneGrid);
-    if (zoneGrid->minimum < 0 || zoneGrid->maximum < 0)
+    if (! gis::updateMinMaxRasterGrid(zoneGrid))
     {
-        errorString = "Wrong index in the zone raster (values ​​must be positive).";
+        errorString = "Missing indices in the zone raster.";
         return false;
     }
+    if (zoneGrid->minimum < 0 || zoneGrid->maximum < 0)
+    {
+        errorString = "Wrong indices in the zone raster (values ​​must be positive).";
+        return false;
+    }
+    if (zoneGrid->maximum > 1E6)
+    {
+        errorString = "Wrong indices in the zone raster (maximum zone nr = 1 million).";
+        return false;
+    }
+
     const int maximumId = int(zoneGrid->maximum);
 
     std::vector<double> utmXvector(maximumId + 1, 0.);
     std::vector<double> utmYvector(maximumId + 1, 0.);
     std::vector<int> count(maximumId + 1, 0);
 
-    for (int zoneRow = 0; zoneRow < zoneGrid->header->nrRows; zoneRow++)
+    for (int zoneRow = 0; zoneRow < zoneGrid->header.nrRows; zoneRow++)
     {
-        for (int zoneCol = 0; zoneCol < zoneGrid->header->nrCols; zoneCol++)
+        for (int zoneCol = 0; zoneCol < zoneGrid->header.nrCols; zoneCol++)
         {
             const float zoneGridValue = zoneGrid->value[zoneRow][zoneCol];
 
-            if (! isEqual(zoneGridValue, zoneGrid->header->flag))
+            if (! isEqual(zoneGridValue, zoneGrid->header.flag))
             {
                 const int zoneIndex = int(zoneGridValue);
 
@@ -2006,7 +2013,10 @@ bool PragaProject::averageSeriesOnZonesMeteoGrid(meteoVariable variable, meteoCo
 
     // load data
     unsigned int nrDays = startDate.daysTo(endDate) + 1;
-    Crit3DMeteoPoint meteoPointTemp;
+    unsigned int nrRequiredValues = nrDays;
+    if (getVarFrequency(variable) == hourly)
+        nrRequiredValues = nrDays * 24;
+
     std::vector<float> outputSeries, outputValues;
 
     int nrActiveCells = 0;
@@ -2025,14 +2035,11 @@ bool PragaProject::averageSeriesOnZonesMeteoGrid(meteoVariable variable, meteoCo
                 Crit3DMeteoPoint* meteoPoint = meteoGridDbHandler->meteoGrid()->meteoPointPointer(row, col);
 
                 // copy data to MPTemp
+                Crit3DMeteoPoint meteoPointTemp;
                 meteoPointTemp.id = meteoPoint->id;
                 meteoPointTemp.point.z = meteoPoint->point.z;
                 meteoPointTemp.latitude = meteoPoint->latitude;
-                meteoPointTemp.elaboration = meteoPoint->elaboration;
-
-                // meteoPointTemp should be init
-                meteoPointTemp.nrObsDataDaysH = 0;
-                meteoPointTemp.nrObsDataDaysD = 0;
+                meteoPointTemp.elaboration = meteoPoint->elaboration;;
 
                 outputValues.clear();
                 float percValue;
@@ -2041,8 +2048,7 @@ bool PragaProject::averageSeriesOnZonesMeteoGrid(meteoVariable variable, meteoCo
                                    variable, elab1MeteoComp, startDate, endDate, outputValues,
                                    &percValue, meteoSettings, errorString))
                 {
-                    // TODO: percentage? (Problem with outputValues size)
-                    if (outputValues.size() == nrDays)
+                    if (outputValues.size() == nrRequiredValues)
                     {
                         outputSeries.insert(outputSeries.end(), outputValues.begin(), outputValues.end());
                         indexRowCol[row][col] = indexSeries;
@@ -2112,13 +2118,13 @@ bool PragaProject::dailyZoneAggregationMeteoGrid(meteoVariable variable, const Q
         if (showInfo && (day % infoStep) == 0)
             updateProgressBar(day);
 
-        for (int zoneRow = 0; zoneRow < zoneGrid->header->nrRows; zoneRow++)
+        for (int zoneRow = 0; zoneRow < zoneGrid->header.nrRows; zoneRow++)
         {
-            for (int zoneCol = 0; zoneCol < zoneGrid->header->nrCols; zoneCol++)
+            for (int zoneCol = 0; zoneCol < zoneGrid->header.nrCols; zoneCol++)
             {
                 float zoneNr = zoneGrid->value[zoneRow][zoneCol];
 
-                if (! isEqual(zoneNr, zoneGrid->header->flag))
+                if (! isEqual(zoneNr, zoneGrid->header.flag))
                 {
                     if (meteoGridRow[zoneRow][zoneCol] != NODATA && meteoGridCol[zoneRow][zoneCol] != NODATA)
                     {
@@ -2247,12 +2253,12 @@ bool PragaProject::hourlyZoneAggregationMeteoGrid(meteoVariable variable, const 
 
         for (int hour = 0; hour < 24; hour++)
         {
-            for (int row = 0; row < zoneRaster->header->nrRows; row++)
+            for (int row = 0; row < zoneRaster->header.nrRows; row++)
             {
-                for (int col = 0; col < zoneRaster->header->nrCols; col++)
+                for (int col = 0; col < zoneRaster->header.nrCols; col++)
                 {
                     float zoneNr = zoneRaster->value[row][col];
-                    if (! isEqual(zoneNr, zoneRaster->header->flag))
+                    if (! isEqual(zoneNr, zoneRaster->header.flag))
                     {
                         if (meteoGridRow[row][col] != NODATA && meteoGridCol[row][col] != NODATA)
                         {
@@ -2361,10 +2367,10 @@ bool PragaProject::hourlyZoneAggregationMeteoGrid(meteoVariable variable, const 
 void PragaProject::savePragaParameters()
 {
     parametersSettings->beginGroup("elaboration");
-        parametersSettings->setValue("anomaly_pts_max_distance", QString::number(double(clima->getElabSettings()->getAnomalyPtsMaxDistance())));
-        parametersSettings->setValue("anomaly_pts_max_delta_z", QString::number(double(clima->getElabSettings()->getAnomalyPtsMaxDeltaZ())));
-        parametersSettings->setValue("grid_min_coverage", QString::number(double(clima->getElabSettings()->getGridMinCoverage())));
-        parametersSettings->setValue("merge_joint_stations", clima->getElabSettings()->getMergeJointStations());
+        parametersSettings->setValue("anomaly_pts_max_distance", QString::number(double(clima->getElabSettings().getAnomalyPtsMaxDistance())));
+        parametersSettings->setValue("anomaly_pts_max_delta_z", QString::number(double(clima->getElabSettings().getAnomalyPtsMaxDeltaZ())));
+        parametersSettings->setValue("grid_min_coverage", QString::number(double(clima->getElabSettings().getGridMinCoverage())));
+        parametersSettings->setValue("merge_joint_stations", clima->getElabSettings().getMergeJointStations());
     parametersSettings->endGroup();
 }
 
@@ -2504,7 +2510,7 @@ bool PragaProject::timeAggregateGrid(QDate dateIni, QDate dateFin, QList <meteoV
     if (loadData)
     {
         logInfoGUI("Loading grid data: " + dateIni.toString("yyyy-MM-dd") + "-" + dateFin.toString("yyyy-MM-dd"));
-        loadMeteoGridHourlyData(QDateTime(dateIni, QTime(1,0), Qt::UTC), QDateTime(dateFin.addDays(1), QTime(0,0), Qt::UTC), false);
+        loadMeteoGridHourlyData(QDateTime(dateIni, QTime(1,0), QTimeZone::utc()), QDateTime(dateFin.addDays(1), QTime(0,0), QTimeZone::utc()), false);
     }
 
     foreach (meteoVariable myVar, variables)
@@ -2515,8 +2521,8 @@ bool PragaProject::timeAggregateGrid(QDate dateIni, QDate dateFin, QList <meteoV
     if (saveData)
     {
         logInfoGUI("Saving meteo grid data");
-        if (! meteoGridDbHandler->saveGridData(errorString, QDateTime(dateIni, QTime(1,0,0), Qt::UTC),
-                                              QDateTime(dateFin.addDays(1), QTime(0,0,0), Qt::UTC),
+        if (! meteoGridDbHandler->saveGridData(errorString, QDateTime(dateIni, QTime(1,0,0), QTimeZone::utc()),
+                                              QDateTime(dateFin.addDays(1), QTime(0,0,0), QTimeZone::utc()),
                                               variables, meteoSettings)) return false;
     }
 
@@ -2540,8 +2546,8 @@ bool PragaProject::derivedVariablesMeteoGridPeriod(QDate first, QDate last, QLis
         return false;
     }
 
-    QDateTime firstDateTime = QDateTime(first, QTime(1,0), Qt::UTC);
-    QDateTime lastDateTime = QDateTime(last.addDays(1), QTime(0,0), Qt::UTC);
+    QDateTime firstDateTime = QDateTime(first, QTime(1,0), QTimeZone::utc());
+    QDateTime lastDateTime = QDateTime(last.addDays(1), QTime(0,0), QTimeZone::utc());
 
     std::vector <meteoVariable> hourlyVars;
     std::vector <meteoVariable> dailyVars;
@@ -2608,7 +2614,7 @@ bool PragaProject::derivedVariablesMeteoGridPeriod(QDate first, QDate last, QLis
         }
     }
 
-    firstDateTime = QDateTime(first, QTime(1,0), Qt::UTC);
+    firstDateTime = QDateTime(first, QTime(1,0), QTimeZone::utc());
     logInfoGUI("Saving meteo grid data");
     if (! meteoGridDbHandler->saveGridData(errorString, firstDateTime, lastDateTime, variables, meteoSettings)) return false;
 
@@ -2733,7 +2739,7 @@ bool PragaProject::interpolationOutputPointsPeriod(QDate firstDate, QDate lastDa
         {
             // initialize
             hourlyMeteoMaps->initialize();
-            radiationMaps->initialize();
+            radiationMaps->initializeData();
             pragaHourlyMaps->initialize();
 
             for (int hour = 1; hour <= 24; hour++)
@@ -2931,13 +2937,19 @@ bool PragaProject::assignProxyValues(meteoVariable myVar)
                     gis::Crit3DRasterGrid* proxyGrid = interpolationSettings.getProxy(i)->getGrid();
                     Crit3DProxy* myProxy = interpolationSettings.getProxy(i);
 
-                    if (DEM.isLoaded && proxyGrid != nullptr)
+                    if (DEM.isLoaded && proxyGrid != nullptr && proxyGrid->isLoaded)
                     {
-                        if (! gis::compareGrids(DEM,*proxyGrid))
+                        if (! gis::compareGrids(DEM, *proxyGrid))
                         {
-                            gis::Crit3DRasterGrid* resGrid = new gis::Crit3DRasterGrid();
-                            gis::resampleGrid(*proxyGrid, resGrid, DEM.header, aggrAverage, 0);
-                            myProxy->setGrid(resGrid);
+                            gis::Crit3DRasterGrid* newGrid = new gis::Crit3DRasterGrid();
+                            gis::resampleGrid(*proxyGrid, newGrid, DEM.header, aggrAverage, 0);
+
+                            bool isShared = myProxy->isSharedGrid();
+
+                            if (! isShared)
+                                delete proxyGrid;
+
+                            myProxy->setGrid(newGrid, isShared);
                         }
                     }
                 }
@@ -2947,6 +2959,7 @@ bool PragaProject::assignProxyValues(meteoVariable myVar)
 
     return true;
 }
+
 
 bool PragaProject::interpolationMeteoGrid(meteoVariable myVar, frequencyType myFrequency, const Crit3DTime& myTime)
 {
@@ -2995,10 +3008,17 @@ bool PragaProject::interpolationMeteoGrid(meteoVariable myVar, frequencyType myF
                     return false;
 
             if (myVar == dailyAirTemperatureMax || myVar == dailyAirTemperatureMin) {
-                if (! pragaDailyMaps->fixDailyThermalConsistency()) return false;}
+                if (! pragaDailyMaps->fixDailyThermalConsistency())
+                    return false;}
 
             meteoGridDbHandler->meteoGrid()->spatialAggregateMeteoGrid(myVar, daily, myTime.date, myTime.getHour(), myTime.getMinutes(),
                                                                        &DEM, getPragaMapFromVar(myVar), interpolationSettings.getMeteoGridAggrMethod());
+
+            if (myVar == dailyAirTemperatureMax || myVar == dailyAirTemperatureMin)
+            {
+                meteoGridDbHandler->meteoGrid()->fixDailyThermalConsistency(myTime.date);
+                meteoGridDbHandler->meteoGrid()->updateCurrentValue(myVar, myTime.date, myTime.getHour(), myTime.getMinutes());
+            }
         }
     }
     else
@@ -3033,10 +3053,14 @@ bool PragaProject::interpolationMeteoGrid(meteoVariable myVar, frequencyType myF
         }
         else if (myFrequency == daily)
         {
-            if (! interpolationGrid(myVar, myTime)) return false;
-            if (myVar == dailyAirTemperatureMax || myVar == dailyAirTemperatureMin) {
-                meteoGridDbHandler->meteoGrid()->fixDailyThermalConsistency(myTime.date);}
+            if (! interpolationGrid(myVar, myTime))
+                return false;
 
+            if (myVar == dailyAirTemperatureMax || myVar == dailyAirTemperatureMin)
+            {
+                meteoGridDbHandler->meteoGrid()->fixDailyThermalConsistency(myTime.date);
+                meteoGridDbHandler->meteoGrid()->updateCurrentValue(myVar, myTime.date, myTime.getHour(), myTime.getMinutes());
+            }
         }
     }
 
@@ -3044,6 +3068,7 @@ bool PragaProject::interpolationMeteoGrid(meteoVariable myVar, frequencyType myF
 
     return true;
 }
+
 
 bool PragaProject::interpolationMeteoGridPeriod(QDate dateIni, QDate dateFin, QList <meteoVariable> variables,
                                                 QList <meteoVariable> derivedVariables, QList <meteoVariable> aggrVariables,
@@ -3071,15 +3096,13 @@ bool PragaProject::interpolationMeteoGridPeriod(QDate dateIni, QDate dateFin, QL
     }
 
     // check dates
-    if (dateIni.isNull() || dateFin.isNull() || dateIni > dateFin)
+    if (! dateIni.isValid() || ! dateFin.isValid()|| dateIni > dateFin)
     {
         errorString = "Wrong period";
         return false;
     }
 
     // order variables for derived computation
-    std::string errString;
-    QString myError;
     int myHour;
     QDate myDate = dateIni;
     meteoVariable myVar;
@@ -3117,6 +3140,7 @@ bool PragaProject::interpolationMeteoGridPeriod(QDate dateIni, QDate dateFin, QL
             varToSave.push_back(windVectorIntensity);
     }
 
+    // FT ??
     assignProxyValues(myVar);
 
     // derivedVariables
@@ -3130,10 +3154,8 @@ bool PragaProject::interpolationMeteoGridPeriod(QDate dateIni, QDate dateFin, QL
             errorString = "Unknown variable: " + QString::fromStdString(getMeteoVarName(myVar));
             return false;
         }
-        else if (freq == hourly)
-            hourlyDerivedVars.push_back(myVar);
-        else if (freq == daily)
-            dailyDerivedVars.push_back(myVar);
+        else if (freq == hourly) { hourlyDerivedVars.push_back(myVar); isHourly = true; }
+        else if (freq == daily)  { dailyDerivedVars.push_back(myVar);  isDaily = true; }
     }
 
     // find out if detrending needed
@@ -3202,7 +3224,8 @@ bool PragaProject::interpolationMeteoGridPeriod(QDate dateIni, QDate dateFin, QL
         if (myDate == dateIni || myDate > loadDateFin)
         {
             loadDateFin = myDate.addDays(nrDaysLoading-1);
-            if (loadDateFin > dateFin) loadDateFin = dateFin;
+            if (loadDateFin > dateFin)
+                loadDateFin = dateFin;
 
             logInfoGUI("Initializing meteo grid from " + myDate.addDays(-1).toString("yyyy-MM-dd") + " to " + loadDateFin.toString("yyyy-MM-dd"));
             meteoGridDbHandler->meteoGrid()->initializeData(getCrit3DDate(myDate.addDays(-1)), getCrit3DDate(loadDateFin), isHourly, isDaily, false);
@@ -3257,6 +3280,8 @@ bool PragaProject::interpolationMeteoGridPeriod(QDate dateIni, QDate dateFin, QL
                     deriveVariableMeteoGrid(myVar, hourly, getCrit3DTime(myDate, myHour));
                 }
             }
+
+            meteoGridDbHandler->meteoGrid()->setIsHourlyDataAvailable(true);
         }
 
         if (isDaily)
@@ -3277,6 +3302,8 @@ bool PragaProject::interpolationMeteoGridPeriod(QDate dateIni, QDate dateFin, QL
                 logInfo(QString::fromStdString(getMeteoVarName(myVar)));
                 deriveVariableMeteoGrid(myVar, daily, getCrit3DTime(myDate, 1));
             }
+
+            meteoGridDbHandler->meteoGrid()->setIsDailyDataAvailable(true);
         }
 
         if (countDaysSaving == nrDaysSaving || myDate == dateFin || myDate == loadDateFin)
@@ -3289,7 +3316,11 @@ bool PragaProject::interpolationMeteoGridPeriod(QDate dateIni, QDate dateFin, QL
 
             // saving hourly and daily meteo grid data to DB
             logInfoGUI("Saving meteo grid data from " + saveDateIni.toString("yyyy-MM-dd") + " to " + myDate.toString("yyyy-MM-dd"));
-            meteoGridDbHandler->saveGridData(errorString, QDateTime(saveDateIni, QTime(1,0,0), Qt::UTC), QDateTime(myDate.addDays(1), QTime(0,0,0), Qt::UTC), varToSave, meteoSettings);
+
+            if (! meteoGridDbHandler->saveGridData(errorString, QDateTime(saveDateIni, QTime(1,0,0),
+                                                    QTimeZone::utc()), QDateTime(myDate.addDays(1),
+                                                    QTime(0,0,0), QTimeZone::utc()), varToSave, meteoSettings))
+                return false;
 
             meteoGridDbHandler->meteoGrid()->emptyGridData(getCrit3DDate(saveDateIni), getCrit3DDate(myDate));
 
@@ -3656,8 +3687,8 @@ bool PragaProject::dbMeteoGridMissingData(QDate myFirstDate, QDate myLastDate, m
                     else if (myFreq == hourly)
                     {
                         meteoGridDbHandler->loadGridHourlyData(meteoGridDbHandler->db(), QString::fromStdString(id),
-                                                               QDateTime(myFirstDate,QTime(0,0,0),Qt::UTC),
-                                                               QDateTime(myLastDate,QTime(23,0,0),Qt::UTC), errorString);
+                                                               QDateTime(myFirstDate,QTime(0,0,0),QTimeZone::utc()),
+                                                               QDateTime(myLastDate,QTime(23,0,0),QTimeZone::utc()), errorString);
                     }
                 }
                 else
@@ -3665,14 +3696,15 @@ bool PragaProject::dbMeteoGridMissingData(QDate myFirstDate, QDate myLastDate, m
                     if (myFreq == daily)
                         meteoGridDbHandler->loadGridDailyDataFixedFields(errorString, QString::fromStdString(id), myFirstDate, myLastDate);
                     else if (myFreq ==hourly)
-                        meteoGridDbHandler->loadGridHourlyDataFixedFields(errorString, QString::fromStdString(id), QDateTime(myFirstDate, QTime(0,0,0), Qt::UTC), QDateTime(myLastDate,QTime(23,0,0), Qt::UTC));
+                        meteoGridDbHandler->loadGridHourlyDataFixedFields(errorString, QString::fromStdString(id), QDateTime(myFirstDate, QTime(0,0,0), QTimeZone::utc()), QDateTime(myLastDate,QTime(23,0,0), QTimeZone::utc()));
                 }
 
                 for (myDate = myFirstDate; myDate <= myLastDate; myDate = myDate.addDays(1))
                 {
                     if (myFreq == daily)
                     {
-                        if (isEqual(meteoGridDbHandler->meteoGrid()->meteoPoint(row, col).getMeteoPointValueD(getCrit3DDate(myDate), myVar, meteoSettings), NODATA))
+                        if (isEqual(meteoGridDbHandler->meteoGrid()->getMeteoPoint(row, col).getMeteoPointValueD(getCrit3DDate(myDate),
+                                                                                                                 myVar, meteoSettings), NODATA))
                         {
                             if (dateList.indexOf(myDate) == -1)
                             {
@@ -3685,7 +3717,8 @@ bool PragaProject::dbMeteoGridMissingData(QDate myFirstDate, QDate myLastDate, m
                     {
                         for (myHour = 1; myHour <= 24; myHour++)
                         {
-                            if (isEqual(meteoGridDbHandler->meteoGrid()->meteoPoint(row, col).getMeteoPointValueH(getCrit3DDate(myDate), myHour, 0, myVar), NODATA))
+                            if (isEqual(meteoGridDbHandler->meteoGrid()->getMeteoPoint(row, col).getMeteoPointValueH(getCrit3DDate(myDate),
+                                                                                                                     myHour, 0, myVar), NODATA))
                             {
                                 if (dateList.indexOf(myDate) == -1)
                                 {
@@ -3732,14 +3765,14 @@ void PragaProject::showPointStatisticsWidgetPoint(std::string idMeteoPoint)
 
     if (hasDailyData)
     {
-        firstDaily = meteoPointsDbHandler->getFirstDate(daily, idMeteoPoint).date();
-        lastDaily = meteoPointsDbHandler->getLastDate(daily, idMeteoPoint).date();
+        firstDaily = meteoPointsDbHandler->getFirstDatePoint(daily, idMeteoPoint).date();
+        lastDaily = meteoPointsDbHandler->getLastDatePoint(daily, idMeteoPoint).date();
 
         meteoPointsDbHandler->loadDailyData(getCrit3DDate(firstDaily), getCrit3DDate(lastDaily), mp);
 
         for (int j = 0; j < jointStationsList.size(); ++j)
         {
-            QDate lastDateNew = meteoPointsDbHandler->getLastDate(daily, jointStationsList[j].toStdString()).date();
+            QDate lastDateNew = meteoPointsDbHandler->getLastDatePoint(daily, jointStationsList[j].toStdString()).date();
             if (lastDateNew > lastDaily)
             {
                 lastDaily = lastDateNew;
@@ -3749,8 +3782,8 @@ void PragaProject::showPointStatisticsWidgetPoint(std::string idMeteoPoint)
 
     if (hasHourlyData)
     {
-        firstHourly = meteoPointsDbHandler->getFirstDate(hourly, idMeteoPoint);
-        lastHourly = meteoPointsDbHandler->getLastDate(hourly, idMeteoPoint);
+        firstHourly = meteoPointsDbHandler->getFirstDatePoint(hourly, idMeteoPoint);
+        lastHourly = meteoPointsDbHandler->getLastDatePoint(hourly, idMeteoPoint);
         meteoPointsDbHandler->loadHourlyData(getCrit3DDate(firstHourly.date()), getCrit3DDate(lastHourly.date()), mp);
     }
 
@@ -3759,7 +3792,7 @@ void PragaProject::showPointStatisticsWidgetPoint(std::string idMeteoPoint)
 
     const double mpUtmX = mp.point.utm.x;
     const double mpUtmY = mp.point.utm.y;
-    const float maxDistance = clima->getElabSettings()->getAnomalyPtsMaxDistance();
+    const float maxDistance = clima->getElabSettings().getAnomalyPtsMaxDistance();
 
     for (int i = 0; i < meteoPoints.size(); i++)
     {
@@ -3798,8 +3831,8 @@ void PragaProject::showHomogeneityTestWidgetPoint(const std::string &idMeteoPoin
     }
 
     // get dates
-    QDate firstDaily = meteoPointsDbHandler->getFirstDate(daily, idMeteoPoint).date();
-    QDate lastDaily = meteoPointsDbHandler->getLastDate(daily, idMeteoPoint).date();
+    QDate firstDaily = meteoPointsDbHandler->getFirstDatePoint(daily, idMeteoPoint).date();
+    QDate lastDaily = meteoPointsDbHandler->getLastDatePoint(daily, idMeteoPoint).date();
 
     Crit3DMeteoPoint mp;
     meteoPointsDbHandler->getPropertiesGivenId(QString::fromStdString(idMeteoPoint), mp, gisSettings, errorString);
@@ -3809,7 +3842,7 @@ void PragaProject::showHomogeneityTestWidgetPoint(const std::string &idMeteoPoin
     QList<QString> jointStationsList = meteoPointsDbHandler->getJointStations(QString::fromStdString(idMeteoPoint));
     for (int j = 0; j < jointStationsList.size(); j++)
     {
-        QDate lastDateNew = meteoPointsDbHandler->getLastDate(daily, jointStationsList[j].toStdString()).date();
+        QDate lastDateNew = meteoPointsDbHandler->getLastDatePoint(daily, jointStationsList[j].toStdString()).date();
         if (lastDateNew > lastDaily)
         {
             lastDaily = lastDateNew;
@@ -3825,7 +3858,7 @@ void PragaProject::showHomogeneityTestWidgetPoint(const std::string &idMeteoPoin
 
     const double x0 = mp.point.utm.x;
     const double y0 = mp.point.utm.y;
-    const float maxDistance = clima->getElabSettings()->getAnomalyPtsMaxDistance();
+    const float maxDistance = clima->getElabSettings().getAnomalyPtsMaxDistance();
 
     for (int i = 0; i < meteoPoints.size(); i++)
     {
@@ -3880,8 +3913,8 @@ void PragaProject::showSynchronicityTestWidgetPoint(std::string idMeteoPoint)
     logInfoGUI("Loading data...");
 
     // check dates
-    QDate firstDaily = meteoPointsDbHandler->getFirstDate(daily, idMeteoPoint).date();
-    QDate lastDaily = meteoPointsDbHandler->getLastDate(daily, idMeteoPoint).date();
+    QDate firstDaily = meteoPointsDbHandler->getFirstDatePoint(daily, idMeteoPoint).date();
+    QDate lastDaily = meteoPointsDbHandler->getLastDatePoint(daily, idMeteoPoint).date();
     bool hasDailyData = !(firstDaily.isNull() || lastDaily.isNull());
 
     if (!hasDailyData)
@@ -3920,11 +3953,11 @@ void PragaProject::showSynchronicityTestWidgetPoint(std::string idMeteoPoint)
 void PragaProject::setSynchronicityReferencePoint(std::string idMeteoPoint)
 {
     // check dates
-    QDate firstDaily = meteoPointsDbHandler->getFirstDate(daily, idMeteoPoint).date();
-    QDate lastDaily = meteoPointsDbHandler->getLastDate(daily, idMeteoPoint).date();
+    QDate firstDaily = meteoPointsDbHandler->getFirstDatePoint(daily, idMeteoPoint).date();
+    QDate lastDaily = meteoPointsDbHandler->getLastDatePoint(daily, idMeteoPoint).date();
     bool hasDailyData = !(firstDaily.isNull() || lastDaily.isNull());
 
-    if (!hasDailyData)
+    if (! hasDailyData)
     {
         logInfoGUI("No daily data.");
         return;
@@ -3964,8 +3997,8 @@ void PragaProject::showPointStatisticsWidgetGrid(std::string id)
     }
 
     // disattivati gli orari
-    //const QDateTime firstDateTime = QDateTime(firstHourly, QTime(1,0), Qt::UTC);
-    //const QDateTime lastDateTime = QDateTime(lastHourly.addDays(1), QTime(0,0), Qt::UTC);
+    //const QDateTime firstDateTime = QDateTime(firstHourly, QTime(1,0), QTimeZone::utc());
+    //const QDateTime lastDateTime = QDateTime(lastHourly.addDays(1), QTime(0,0), QTimeZone::utc());
     const QDateTime firstDateTime;
     const QDateTime lastDateTime;
 
@@ -3997,7 +4030,7 @@ void PragaProject::showPointStatisticsWidgetGrid(std::string id)
     if (! meteoGridDbHandler->meteoGrid()->findMeteoPointFromId(&row, &col, id))
         return;
 
-    Crit3DMeteoPoint mp = meteoGridDbHandler->meteoGrid()->meteoPoint(row, col);
+    Crit3DMeteoPoint mp = meteoGridDbHandler->meteoGrid()->getMeteoPoint(row, col);
 
     QList<Crit3DMeteoPoint> meteoPointsList;
     meteoPointsList.append(mp);
@@ -4516,8 +4549,15 @@ bool PragaProject::loadXMLExportData(QString code, QDateTime myFirstTime, QDateT
         // non ci sono dati per quella variabile, non produce alcun file e va avanti con eventuali altri meteo points
         return true;
     }
+
     QFile file(filename);
-    file.open(QIODevice::WriteOnly | QIODevice::Text);
+    bool isOpen = file.open(QIODevice::WriteOnly | QIODevice::Text);
+    if (! isOpen)
+    {
+        errorString = "Error opening file: " + filename;
+        return false;
+    }
+
     QTextStream out(&file);
     QDate myDate;
     QTime myTime;
@@ -4534,7 +4574,7 @@ bool PragaProject::loadXMLExportData(QString code, QDateTime myFirstTime, QDateT
         {
             myDate = QDate::fromString(dateStr[i].mid(0,10), "yyyy-MM-dd");
             myTime = QTime::fromString(dateStr[i].mid(11,8), "hh:mm");
-            myDateTime = QDateTime(myDate, myTime, Qt::UTC);
+            myDateTime = QDateTime(myDate, myTime, QTimeZone::utc());
             myDateStr = myDateTime.toString(inOutData->getTimeFormat());
         }
 
@@ -4711,8 +4751,15 @@ bool PragaProject::loadXMLExportDataGrid(const QString& codeStr, const QDateTime
         errorString = codeStr + " has no data for variable: " + variable;
         return false;
     }
+
     QFile file(filename);
-    file.open(QIODevice::WriteOnly | QIODevice::Text);
+    bool isOpen = file.open(QIODevice::WriteOnly | QIODevice::Text);
+    if (! isOpen)
+    {
+        errorString = "Error opening file: " + filename;
+        return false;
+    }
+
     QTextStream out(&file);
     QDate myDate;
     QTime myTime;
@@ -4729,7 +4776,7 @@ bool PragaProject::loadXMLExportDataGrid(const QString& codeStr, const QDateTime
         {
             myDate = QDate::fromString(dateStrList[i].mid(0,10), "yyyy-MM-dd");
             myTime = QTime::fromString(dateStrList[i].mid(11,8), "hh:mm");
-            myDateTime = QDateTime(myDate, myTime, Qt::UTC);
+            myDateTime = QDateTime(myDate, myTime, QTimeZone::utc());
             myDateStr = myDateTime.toString(inOutData->getTimeFormat());
         }
 
@@ -4850,7 +4897,7 @@ bool PragaProject::monthlyAggregateVariablesGrid(const QDate &firstDate, const Q
             if (meteoGridDbHandler->meteoGrid()->meteoPointPointer(row, col)->active)
             {
                 monthlyAggregateDataSingleCell(meteoGridDbHandler, row, col, firstDate, lastDate, dailyMeteoVar,
-                                           meteoSettings, quality, &climateParameters, errorString);
+                                           meteoSettings, quality, climateParameters, errorString);
             }
         }
     }
@@ -5037,7 +5084,8 @@ bool PragaProject::computeDroughtIndexPoint(droughtIndex index, int timescale, i
         meteoPoints[i].initializeObsDataM(nrMonths, firstDate.month(), firstDate.year());
         for(int j = 0; j < dailyMeteoVar.size(); j++)
         {
-            meteoPoints[i].computeMonthlyAggregate(getCrit3DDate(firstDate), getCrit3DDate(lastDate), dailyMeteoVar[j], meteoSettings, quality, &climateParameters);
+            meteoPoints[i].computeMonthlyAggregate(getCrit3DDate(firstDate), getCrit3DDate(lastDate), dailyMeteoVar[j],
+                                                   meteoSettings, quality, climateParameters);
         }
 
         while(myDate <= lastDate)
@@ -5170,7 +5218,8 @@ bool PragaProject::computeDroughtIndexPointGUI(droughtIndex index, int timescale
         meteoPoints[i].initializeObsDataM(nrMonths, firstDate.month(), firstDate.year());
         for(int j = 0; j < dailyMeteoVar.size(); j++)
         {
-            meteoPoints[i].computeMonthlyAggregate(getCrit3DDate(firstDate), getCrit3DDate(lastDate), dailyMeteoVar[j], meteoSettings, quality, &climateParameters);
+            meteoPoints[i].computeMonthlyAggregate(getCrit3DDate(firstDate), getCrit3DDate(lastDate), dailyMeteoVar[j],
+                                                   meteoSettings, quality, climateParameters);
         }
 
         Drought myDrought(index, refYearStart, refYearEnd, getCrit3DDate(myDate), &(meteoPoints[i]), meteoSettings);
@@ -5210,7 +5259,6 @@ bool PragaProject::computeDroughtIndexPointGUI(droughtIndex index, int timescale
 
 bool PragaProject::activeMeteoGridCellsWithDEM()
 {
-
     if (modality == MODE_GUI)
         setProgressBar("Active cells... ", meteoGridDbHandler->gridStructure().header().nrRows);
 
@@ -5218,7 +5266,7 @@ bool PragaProject::activeMeteoGridCellsWithDEM()
     bool excludeNoData = true;
     QList<QString> idActiveList;
     QList<QString> idNotActiveList;
-    float minCoverage = clima->getElabSettings()->getGridMinCoverage();
+    float minCoverage = clima->getElabSettings().getGridMinCoverage();
 
     for (int row = 0; row < this->meteoGridDbHandler->gridStructure().header().nrRows; row++)
     {
@@ -5442,7 +5490,9 @@ bool PragaProject::computeClimatePointXML(QString xmlName)
         delete listXMLPhenology;
         return false;
     }
-    if (listXMLElab->listAll().isEmpty())
+
+    QList<QString> elabList = listXMLElab->listAll();
+    if (elabList.isEmpty())
     {
         errorString = "There are not valid Elaborations";
         delete listXMLElab;
@@ -5452,7 +5502,7 @@ bool PragaProject::computeClimatePointXML(QString xmlName)
         return false;
     }
 
-    clima->getListElab()->setListClimateElab(listXMLElab->listAll());
+    clima->getListElab().setListClimateElab(elabList);
     int validCell = 0;
     bool changeDataSet = true;
     QDate startDate;
@@ -5816,7 +5866,7 @@ bool PragaProject::computeRadiationList(const QString &fileName, QString folderS
 
                 // TODO capire problema - ERG5 giugno 2025 sea dist
                 Crit3DQuality qualityCheck;
-                quality::qualityType result = qualityCheck.checkFastValueHourly_SingleValue(airTemperature, &climateParameters,
+                quality::qualityType result = qualityCheck.checkFastValueHourly_SingleValue(airTemperature, climateParameters,
                                                                                             myTemperature, myTime.date.month,
                                                                                             myPoint.radPoint.height);
                 if (result != quality::accepted)

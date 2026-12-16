@@ -1,5 +1,5 @@
 #include <sstream>
-#include "math.h"
+#include <cmath>
 
 #include "mainWindow.h"
 #include "ui_mainWindow.h"
@@ -58,18 +58,18 @@ MainWindow::MainWindow(QWidget *parent) :
     this->mapView = new MapGraphicsView(mapScene, this->ui->widgetMap);
 
     // set color legends
-    this->meteoPointsLegend = new ColorLegend(this->ui->widgetColorLegendPoints);
+    this->meteoPointsLegend = new ColorLegend(ui->widgetColorLegendPoints);
     this->meteoPointsLegend->resize(this->ui->widgetColorLegendPoints->size());
-    this->meteoPointsLegend->colorScale = myProject.meteoPointsColorScale;
+    this->meteoPointsLegend->colorScale = &(myProject.meteoPointsColorScale);
 
-    this->rasterLegend = new ColorLegend(this->ui->widgetColorLegendRaster);
-    this->rasterLegend->resize(this->ui->widgetColorLegendRaster->size());
+    this->rasterLegend = new ColorLegend(ui->widgetColorLegendRaster);
+    this->rasterLegend->resize(ui->widgetColorLegendRaster->size());
 
-    this->meteoGridLegend = new ColorLegend(this->ui->widgetColorLegendGrid);
-    this->meteoGridLegend->resize(this->ui->widgetColorLegendGrid->size());
+    this->meteoGridLegend = new ColorLegend(ui->widgetColorLegendGrid);
+    this->meteoGridLegend->resize(ui->widgetColorLegendGrid->size());
 
-    this->netcdfLegend = new ColorLegend(this->ui->widgetColorLegendNetcdf);
-    this->netcdfLegend->resize(this->ui->widgetColorLegendNetcdf->size());
+    this->netcdfLegend = new ColorLegend(ui->widgetColorLegendNetcdf);
+    this->netcdfLegend->resize(ui->widgetColorLegendNetcdf->size());
 
     // Set tiles source
     this->setTileSource(WebTileSource::OPEN_STREET_MAP);
@@ -613,7 +613,7 @@ void MainWindow::mousePressEvent(QMouseEvent *event)
                     }
                     if (selection == unmarkStations)
                     {
-                        for (int i = 0; i < myProject.meteoPoints.size(); i++)
+                        for (size_t i = 0; i < myProject.meteoPoints.size(); i++)
                         {
                             myProject.meteoPoints[i].marked = false;
                         }
@@ -641,10 +641,10 @@ void MainWindow::mousePressEvent(QMouseEvent *event)
         {
             QMenu menu;
 
-            QAction *openProxyGraph;
-            QAction *markMacroAreaStations;
-            QAction *addMacroAreaLR;
-            QAction *unmarkStations;
+            QAction *openProxyGraph = nullptr;
+            QAction *markMacroAreaStations = nullptr;
+            QAction *addMacroAreaLR = nullptr;
+            QAction *unmarkStations = nullptr;
             if (myProject.interpolationSettings.getUseLocalDetrending() || myProject.interpolationSettings.getUseGlocalDetrending())
                openProxyGraph = menu.addAction("Open local proxy graph");
             if (myProject.interpolationSettings.getUseGlocalDetrending())
@@ -693,7 +693,7 @@ void MainWindow::mousePressEvent(QMouseEvent *event)
                 }
                 else if (selection == unmarkStations)
                 {
-                    for (int i = 0; i < myProject.meteoPoints.size(); i++)
+                    for (size_t i = 0; i < myProject.meteoPoints.size(); i++)
                     {
                         myProject.meteoPoints[i].marked = false;
                     }
@@ -1021,6 +1021,12 @@ void MainWindow::interpolateDemGUI()
         }
     }
 
+    if (! myProject.DEM.isLoaded)
+    {
+        myProject.logWarning(ERROR_STR_MISSING_DEM);
+        return;
+    }
+
     myProject.logInfoGUI("Interpolating on DEM...");
     bool isComputed = false;
 
@@ -1030,16 +1036,26 @@ void MainWindow::interpolateDemGUI()
         {
             Crit3DProxy* myProxy = myProject.interpolationSettings.getProxy(i);
 
-            if(!myProject.interpolationSettings.getCurrentCombination().isProxyActive(i))
+            if(! myProject.interpolationSettings.getCurrentCombination().isProxyActive(i))
                 continue;
 
-            gis::Crit3DRasterGrid* resGrid = new gis::Crit3DRasterGrid();
             gis::Crit3DRasterGrid* proxyGrid = myProject.interpolationSettings.getProxy(i)->getGrid();
 
-            if (myProject.DEM.isLoaded && proxyGrid != nullptr && proxyGrid->isLoaded)
-                gis::resampleGrid(*proxyGrid, resGrid, myProject.DEM.header, aggrAverage, 0);
+            if (proxyGrid != nullptr && proxyGrid->isLoaded)
+            {
+                if (! gis::compareGrids(myProject.DEM, *proxyGrid))
+                {
+                    gis::Crit3DRasterGrid* newGrid = new gis::Crit3DRasterGrid();
+                    gis::resampleGrid(*proxyGrid, newGrid, myProject.DEM.header, aggrAverage, 0);
 
-            myProxy->setGrid(resGrid);
+                    bool isShared = myProxy->isSharedGrid();
+
+                    if (! isShared)
+                        delete proxyGrid;
+
+                    myProxy->setGrid(newGrid, isShared);
+                }
+            }
         }
     }
 
@@ -1177,6 +1193,13 @@ void MainWindow::on_dateChanged()
 
         redrawAllData();
     }
+
+    // refresh proxy widget
+    if (myProject.proxyWidget != nullptr)
+    {
+        myProject.proxyWidget->close();
+        myProject.showProxyGraph(NODATA);
+    }
 }
 
 
@@ -1286,13 +1309,14 @@ void MainWindow::on_timeEdit_valueChanged(int myHour)
         gis::Crit3DGeoPoint* center = netcdfObj->getRasterCenter();
         this->mapView->centerOn(qreal(center->longitude), qreal(center->latitude));
 
-        netcdfRaster->header->flag = myProject.netCDF.missingValue;
+        netcdfRaster->header.flag = myProject.netCDF.missingValue;
         netcdfRaster->setConstantValue(myProject.netCDF.missingValue);
         currentNetcdfVisualization = showLocation;
 
         // default colorScale: precipitation (radar)
+        // TODO use variable
         setColorScale(precipitation, netcdfRaster->colorScale);
-        netcdfLegend->colorScale = netcdfRaster->colorScale;
+        netcdfLegend->colorScale = &(netcdfRaster->colorScale);
 
         showNetcdfGroup->setEnabled(true);
         ui->groupBoxNetcdf->setVisible(true);
@@ -1460,7 +1484,7 @@ void MainWindow::on_timeEdit_valueChanged(int myHour)
             return;
         }
 
-        reverseColorScale(this->netcdfObj->getRasterPointer()->colorScale);
+        netcdfObj->getRasterPointer()->colorScale.reverse();
         redrawNetcdf();
     }
 
@@ -1476,24 +1500,24 @@ void MainWindow::on_timeEdit_valueChanged(int myHour)
         if (isFixed)
         {
             // choose minimum
-            float minimum = this->netcdfObj->getRasterPointer()->colorScale->minimum();
+            float minimum = this->netcdfObj->getRasterPointer()->colorScale.minimum();
             QString valueStr = editValue("Choose minimum value", QString::number(minimum));
             if (valueStr == "") return;
             minimum = valueStr.toFloat();
 
             // choose maximum
-            float maximum = this->netcdfObj->getRasterPointer()->colorScale->maximum();
+            float maximum = this->netcdfObj->getRasterPointer()->colorScale.maximum();
             valueStr = editValue("Choose maximum value", QString::number(maximum));
             if (valueStr == "") return;
             maximum = valueStr.toFloat();
 
             // set range
-            this->netcdfObj->getRasterPointer()->colorScale->setRange(minimum, maximum);
-            this->netcdfObj->getRasterPointer()->colorScale->setFixedRange(true);
+            this->netcdfObj->getRasterPointer()->colorScale.setRange(minimum, maximum);
+            this->netcdfObj->getRasterPointer()->colorScale.setFixedRange(true);
         }
         else
         {
-            this->netcdfObj->getRasterPointer()->colorScale->setFixedRange(false);
+            this->netcdfObj->getRasterPointer()->colorScale.setFixedRange(false);
         }
 
         redrawNetcdf();
@@ -1577,7 +1601,7 @@ void MainWindow::drawWindVector(int i)
 
 bool MainWindow::isMeteoPointVisible(int i)
 {
-    if (i >= myProject.meteoPoints.size())
+    if (i >= (int)myProject.meteoPoints.size())
         return false;
 
     return ((myProject.meteoPoints[i].active || viewNotActivePoints || myProject.meteoPoints[i].marked)
@@ -1595,7 +1619,7 @@ void MainWindow::redrawMeteoPoints(visualizationType showType, bool updateColorS
     if (pointList.size() == 0) return;
 
     // initialize (hide all meteo points)
-    for (int i = 0; i < myProject.meteoPoints.size(); i++)
+    for (size_t i = 0; i < myProject.meteoPoints.size(); i++)
     {
         pointList[i]->setVisible(false);
         pointList[i]->setMarked(myProject.meteoPoints[i].marked);
@@ -1619,10 +1643,10 @@ void MainWindow::redrawMeteoPoints(visualizationType showType, bool updateColorS
             ui->actionShowPointsLocation->setChecked(true);
             ui->actionMeteopointRectangleSelection->setEnabled(true);
 
-            for (int i = 0; i < myProject.meteoPoints.size(); i++)
+            for (size_t i = 0; i < myProject.meteoPoints.size(); i++)
             {
                 myProject.meteoPoints[i].currentValue = NODATA;
-                bool isVisible = isMeteoPointVisible(i);
+                bool isVisible = isMeteoPointVisible(int(i));
                 pointList[i]->setVisible(isVisible);
 
                 if (isVisible)
@@ -1661,7 +1685,7 @@ void MainWindow::redrawMeteoPoints(visualizationType showType, bool updateColorS
                 }
             }
 
-            myProject.meteoPointsColorScale->setRange(NODATA, NODATA);
+            myProject.meteoPointsColorScale.setRange(NODATA, NODATA);
             meteoPointsLegend->update();
             break;
         }
@@ -1682,7 +1706,7 @@ void MainWindow::redrawMeteoPoints(visualizationType showType, bool updateColorS
                 float minimum, maximum;
                 myProject.getMeteoPointsRange(minimum, maximum, viewNotActivePoints);
 
-                myProject.meteoPointsColorScale->setRange(minimum, maximum);
+                myProject.meteoPointsColorScale.setRange(minimum, maximum);
             }
 
             roundColorScale(myProject.meteoPointsColorScale, 4, true);
@@ -1691,11 +1715,11 @@ void MainWindow::redrawMeteoPoints(visualizationType showType, bool updateColorS
                                  || myProject.getCurrentVariable() == windVectorDirection);
 
             Crit3DColor *myColor;
-            for (int i = 0; i < myProject.meteoPoints.size(); i++)
+            for (size_t i = 0; i < myProject.meteoPoints.size(); i++)
             {
                 if (! isEqual(myProject.meteoPoints[i].currentValue, NODATA))
                 {
-                    bool isVisible = isMeteoPointVisible(i);
+                    bool isVisible = isMeteoPointVisible(int(i));
                     pointList[i]->setVisible(isVisible);
 
                     if (isVisible)
@@ -1707,12 +1731,12 @@ void MainWindow::redrawMeteoPoints(visualizationType showType, bool updateColorS
                             else
                                 pointList[i]->setRadius(5);
 
-                            myColor = myProject.meteoPointsColorScale->getColor(myProject.meteoPoints[i].currentValue);
+                            myColor = myProject.meteoPointsColorScale.getColor(myProject.meteoPoints[i].currentValue);
                             pointList[i]->setFillColor(QColor(myColor->red, myColor->green, myColor->blue));
                             pointList[i]->setOpacity(1.0);
 
                             if (isWindVector)
-                                drawWindVector(i);
+                                drawWindVector(int(i));
                         }
                         else
                         {
@@ -1804,7 +1828,7 @@ void MainWindow::drawMeteoGrid()
         meteoGridObj->initializeUTM(&(myProject.meteoGridDbHandler->meteoGrid()->dataMeteoGrid), myProject.gisSettings, true);
     }
 
-    meteoGridLegend->colorScale = myProject.meteoGridDbHandler->meteoGrid()->dataMeteoGrid.colorScale;
+    meteoGridLegend->colorScale = &(myProject.meteoGridDbHandler->meteoGrid()->dataMeteoGrid.colorScale);
     ui->meteoGridOpacitySlider->setEnabled(true);
 
     if (myProject.loadGridDataAtStart)
@@ -1911,9 +1935,9 @@ void MainWindow::redrawMeteoGrid(visualizationType showType, bool showInterpolat
 
             meteoGridLegend->setVisible(true);
 
-            setColorScale(variable, myProject.meteoGridDbHandler->meteoGrid()->dataMeteoGrid.colorScale);
+            setColorScale(variable, *(meteoGridLegend->colorScale));
             ui->labelMeteoGridScale->setText(QString::fromStdString(getVariableString(myProject.getCurrentVariable())));
-
+            meteoGridLegend->setVisible(true);
             meteoGridLegend->update();
             break;
         }
@@ -1947,6 +1971,12 @@ void MainWindow::redrawMeteoGrid(visualizationType showType, bool showInterpolat
             showElabResult(true, true, false, false, true, myProject.climateIndex);
             break;
         }
+        case showCVResidual:
+        {
+            // nothing to do with grid
+            break;
+        }
+
     }
 
     emit meteoGridObj->redrawRequested();
@@ -1974,7 +2004,6 @@ bool MainWindow::newMeteoGrid(QString xmlName)
     if (myProject.newMeteoGridDB(xmlName))
     {
         drawMeteoGrid();
-        this->update();
         return true;
     }
     else
@@ -1989,7 +2018,7 @@ void MainWindow::addMeteoPoints()
 {
     myProject.clearSelectedPoints();
 
-    for (int i = 0; i < myProject.meteoPoints.size(); i++)
+    for (size_t i = 0; i < myProject.meteoPoints.size(); i++)
     {
         StationMarker* point = new StationMarker(5.0, true, QColor(Qt::white));
 
@@ -2149,7 +2178,7 @@ int MainWindow::getMeteoPointIndex(const std::string &idStr)
     for (size_t i = 0; i < myProject.meteoPoints.size(); ++i)
     {
         if (myProject.meteoPoints[i].id == idStr)
-            return i;
+            return int(i);
     }
 
     return NODATA;
@@ -2250,7 +2279,7 @@ void MainWindow::on_frequencyButton_clicked()
 void MainWindow::setCurrentRaster(gis::Crit3DRasterGrid *myRaster)
 {
     this->rasterObj->initialize(myRaster, myProject.gisSettings);
-    this->rasterLegend->colorScale = myRaster->colorScale;
+    this->rasterLegend->colorScale = &(myRaster->colorScale);
     emit this->rasterObj->redrawRequested();
 }
 
@@ -2284,9 +2313,9 @@ void MainWindow::on_actionElaboration_Daily_data_triggered()
         return;
     }
 
-    bool isMeteoGrid = compDialog.getIsMeteoGrid();
+    const bool isMeteoGrid = compDialog.getIsMeteoGrid();
     myProject.lastElabTargetIsGrid = isMeteoGrid;
-    bool showInfo = true;
+    const bool showInfo = true;
     if (! myProject.computeElaboration(isMeteoGrid, isAnomaly, isClimate, showInfo))
     {
         myProject.logError();
@@ -2445,7 +2474,10 @@ void MainWindow::on_actionClimate_triggered()
 
     bool isMeteoGrid = compDialog.getIsMeteoGrid();
     myProject.lastElabTargetIsGrid = isMeteoGrid;
-    myProject.clima->getListElab()->setListClimateElab(compDialog.getElabSaveList());
+
+    QList<QString> listElabToSave = compDialog.getElabSaveList();
+    myProject.clima->getListElab().setListClimateElab(listElabToSave);
+
     if (! myProject.computeElaboration(isMeteoGrid, isAnomaly, isClimate, true))
     {
         myProject.logError();
@@ -2486,9 +2518,9 @@ void MainWindow::showElabResult(bool updateColorSCale, bool isMeteoGrid, bool is
             {
                 myProject.meteoGridDbHandler->meteoGrid()->fillMeteoRasterAnomalyValue();
             }
-
         }
-        setColorScale(myProject.clima->variable(), myProject.meteoGridDbHandler->meteoGrid()->dataMeteoGrid.colorScale);
+
+        setColorScale(myProject.clima->variable(), *(meteoGridLegend->colorScale));
         ui->labelMeteoGridScale->setText(QString::fromStdString(getVariableString(myProject.clima->variable())));
         meteoGridLegend->setVisible(true);
         meteoGridLegend->update();
@@ -2501,7 +2533,7 @@ void MainWindow::showElabResult(bool updateColorSCale, bool isMeteoGrid, bool is
         {
             float minimum = NODATA;
             float maximum = NODATA;
-            for (int i = 0; i < myProject.meteoPoints.size(); i++)
+            for (size_t i = 0; i < myProject.meteoPoints.size(); i++)
             {
                 if (! isAnomaly)
                 {
@@ -2545,13 +2577,13 @@ void MainWindow::showElabResult(bool updateColorSCale, bool isMeteoGrid, bool is
                 }
             }
 
-            myProject.meteoPointsColorScale->setRange(minimum, maximum);
+            myProject.meteoPointsColorScale.setRange(minimum, maximum);
             roundColorScale(myProject.meteoPointsColorScale, 4, true);
             setColorScale(myProject.clima->variable(), myProject.meteoPointsColorScale);
         }
 
         Crit3DColor *myColor;
-        for (int i = 0; i < myProject.meteoPoints.size(); i++)
+        for (size_t i = 0; i < myProject.meteoPoints.size(); i++)
         {
             if (! updateColorSCale)
             {
@@ -2588,7 +2620,7 @@ void MainWindow::showElabResult(bool updateColorSCale, bool isMeteoGrid, bool is
                 else
                     pointList[i]->setRadius(5);
 
-                myColor = myProject.meteoPointsColorScale->getColor(myProject.meteoPoints[i].currentValue);
+                myColor = myProject.meteoPointsColorScale.getColor(myProject.meteoPoints[i].currentValue);
                 pointList[i]->setFillColor(QColor(myColor->red, myColor->green, myColor->blue));
                 pointList[i]->setCurrentValue(myProject.meteoPoints[i].currentValue);
                 pointList[i]->setQuality(myProject.meteoPoints[i].quality);
@@ -2722,7 +2754,7 @@ void MainWindow::showCVResult()
 
     float minimum = NODATA;
     float maximum = NODATA;
-    for (int i = 0; i < myProject.meteoPoints.size(); i++)
+    for (size_t i = 0; i < myProject.meteoPoints.size(); i++)
     {
         myProject.meteoPoints[i].currentValue = myProject.meteoPoints[i].residual;
 
@@ -2745,17 +2777,17 @@ void MainWindow::showCVResult()
         }
     }
 
-    myProject.meteoPointsColorScale->setRange(minimum, maximum);
+    myProject.meteoPointsColorScale.setRange(minimum, maximum);
     roundColorScale(myProject.meteoPointsColorScale, 4, true);
     setColorScale(anomalyVar, myProject.meteoPointsColorScale);
 
     Crit3DColor *myColor;
-    for (int i = 0; i < myProject.meteoPoints.size(); i++)
+    for (size_t i = 0; i < myProject.meteoPoints.size(); i++)
     {
         if (! isEqual(myProject.meteoPoints[i].currentValue, NODATA))
         {
             pointList[i]->setRadius(5);
-            myColor = myProject.meteoPointsColorScale->getColor(myProject.meteoPoints[i].currentValue);
+            myColor = myProject.meteoPointsColorScale.getColor(myProject.meteoPoints[i].currentValue);
             pointList[i]->setFillColor(QColor(myColor->red, myColor->green, myColor->blue));
             pointList[i]->setCurrentValue(myProject.meteoPoints[i].currentValue);
             pointList[i]->setQuality(myProject.meteoPoints[i].quality);
@@ -2885,7 +2917,7 @@ void MainWindow::showCVResult()
                                 if (getProxyPragaName(myProxy->getName()) == proxyHeight)
                                 {
                                     cvOutput += "function: " + QString::fromStdString(getKeyStringElevationFunction(myProxy->getFittingFunctionName())) + "\n";
-                                    for (int j=0; j < par[i].size(); j++)
+                                    for (size_t j=0; j < par[i].size(); j++)
                                         cvOutput += "par" + QString::number(j) + ": " + QString::number(par[i][j]) + "\n";
 
                                 }
@@ -3346,12 +3378,15 @@ void MainWindow::on_actionFileOpenProject_triggered()
 
     if (myProject.isProjectLoaded())
     {
-        on_actionFileMeteogridClose_triggered();
-        on_actionFileMeteopointClose_triggered();
+        closeMeteoGrid();
+        closeMeteoPoints();
         clearDEM();
 
-        this->ui->labelFrequency->setText("None");
-        this->ui->labelVariable->setText(("None"));
+        ui->labelFrequency->setText("None");
+        ui->labelVariable->setText(("None"));
+
+        currentGridVisualization = showLocation;
+        currentPointsVisualization = showLocation;
     }
 
     if (myProject.loadPragaProject(fileName))
@@ -3375,13 +3410,13 @@ void MainWindow::on_actionFileCloseProject_triggered()
 
     closeMeteoGrid();
     closeMeteoPoints();
+    clearDEM();
 
     ui->labelFrequency->setText("None");
     ui->labelVariable->setText(("None"));
+
     currentGridVisualization = showLocation;
     currentPointsVisualization = showLocation;
-
-    clearDEM();
 
     mapView->centerOn(startCenter->lonLat());
 
@@ -4029,7 +4064,7 @@ void MainWindow::on_actionMeteopointDataCount_triggered()
                     if (myFreq == daily)
                     {
                         //myCounter contains counters for every macroarea so it must be split
-                        for (int k = 0; k < macroAreaCodes.size(); k++)
+                        for (size_t k = 0; k < macroAreaCodes.size(); k++)
                         {
                             outStream << myDate.toString("yyyy-MM-dd") << "," << QString::number(macroAreaCodes[k]) << "," << QString::number(myCounter[i+k]) + "\n";
                         }
@@ -4038,7 +4073,7 @@ void MainWindow::on_actionMeteopointDataCount_triggered()
                     else if (myFreq == hourly)
                     {
                         //
-                        for (int k = 0; k < macroAreaCodes.size(); k++)
+                        for (size_t k = 0; k < macroAreaCodes.size(); k++)
                         {
                             for (myHour = 1; myHour <= 24; myHour++)
                             {
@@ -4069,8 +4104,8 @@ void MainWindow::on_actionMeteogridMissingData_triggered()
     meteoVariable myVar = chooseMeteoVariable(myProject);
     if (myVar == noMeteoVar) return;
 
-    QDateTime firstTime(myProject.meteoGridDbHandler->firstDate(), QTime(1,0,0), Qt::UTC);
-    QDateTime lastTime(myProject.meteoGridDbHandler->lastDate().addDays(1), QTime(0,0,0), Qt::UTC);
+    QDateTime firstTime(myProject.meteoGridDbHandler->firstDate(), QTime(1,0,0), QTimeZone::utc());
+    QDateTime lastTime(myProject.meteoGridDbHandler->lastDate().addDays(1), QTime(0,0,0), QTimeZone::utc());
     if (firstTime.isNull())
     {
         firstTime.setDate(myProject.getCurrentDate());
@@ -4361,7 +4396,7 @@ void MainWindow::on_actionAll_active_triggered()
         return;
     }
 
-    for (int i = 0; i < myProject.meteoPoints.size(); i++)
+    for (size_t i = 0; i < myProject.meteoPoints.size(); i++)
     {
         myProject.meteoPoints[i].active = true;
     }
@@ -4384,7 +4419,7 @@ void MainWindow::on_actionAll_notActive_triggered()
         return;
     }
 
-    for (int i = 0; i < myProject.meteoPoints.size(); i++)
+    for (size_t i = 0; i < myProject.meteoPoints.size(); i++)
     {
         myProject.meteoPoints[i].active = false;
     }
@@ -4423,7 +4458,7 @@ void MainWindow::on_actionDeletePoint_selected_triggered()
     }
 
     QList<QString> pointList;
-    for (int i = 0; i < myProject.meteoPoints.size(); i++)
+    for (size_t i = 0; i < myProject.meteoPoints.size(); i++)
     {
         if (myProject.meteoPoints[i].selected)
         {
@@ -4456,7 +4491,7 @@ void MainWindow::on_actionDeletePoint_notSelected_triggered()
     }
 
     QList<QString> pointList;
-    for (int i = 0; i < myProject.meteoPoints.size(); i++)
+    for (size_t i = 0; i < myProject.meteoPoints.size(); i++)
     {
         if (! myProject.meteoPoints[i].selected)
         {
@@ -4489,7 +4524,7 @@ void MainWindow::on_actionDeletePoint_notActive_triggered()
     }
 
     QList<QString> pointList;
-    for (int i = 0; i < myProject.meteoPoints.size(); i++)
+    for (size_t i = 0; i < myProject.meteoPoints.size(); i++)
     {
         if (!myProject.meteoPoints[i].active)
         {
@@ -4524,9 +4559,9 @@ void MainWindow::on_actionWith_NO_DATA_notActive_triggered()
 
     myProject.setProgressBar("Checking points...", (int)myProject.meteoPoints.size());
     QList<QString> pointList;
-    for (int i = 0; i < myProject.meteoPoints.size(); i++)
+    for (size_t i = 0; i < myProject.meteoPoints.size(); i++)
     {
-        myProject.updateProgressBar(i);
+        myProject.updateProgressBar(int(i));
         if (myProject.meteoPoints[i].active)
         {
             bool hasData = myProject.meteoPointsDbHandler->hasData(daily, myProject.meteoPoints[i].id)
@@ -4556,7 +4591,7 @@ void MainWindow::on_actionWith_NO_DATA_notActive_triggered()
 
     for (int j = 0; j < pointList.size(); j++)
     {
-        for (int i = 0; i < myProject.meteoPoints.size(); i++)
+        for (size_t i = 0; i < myProject.meteoPoints.size(); i++)
         {
             if (myProject.meteoPoints[i].id == pointList[j].toStdString())
             {
@@ -4578,7 +4613,7 @@ void MainWindow::on_actionDeleteData_Active_triggered()
     }
 
     QList<QString> pointList;
-    for (int i = 0; i < myProject.meteoPoints.size(); i++)
+    for (size_t i = 0; i < myProject.meteoPoints.size(); i++)
     {
         if (myProject.meteoPoints[i].active)
         {
@@ -4612,7 +4647,7 @@ void MainWindow::on_actionDeleteData_notActive_triggered()
     }
 
     QList<QString> pointList;
-    for (int i = 0; i < myProject.meteoPoints.size(); i++)
+    for (size_t i = 0; i < myProject.meteoPoints.size(); i++)
     {
         if (!myProject.meteoPoints[i].active)
         {
@@ -4646,7 +4681,7 @@ void MainWindow::on_actionDeleteData_selected_triggered()
     }
 
     QList<QString> pointList;
-    for (int i = 0; i < myProject.meteoPoints.size(); i++)
+    for (size_t i = 0; i < myProject.meteoPoints.size(); i++)
     {
         if (myProject.meteoPoints[i].selected)
         {
@@ -4713,8 +4748,7 @@ void MainWindow::on_action_Proxy_graph_triggered()
         return;
     }
 
-    std::vector<Crit3DProxy> proxy = myProject.interpolationSettings.getCurrentProxy();
-    if (proxy.size() == 0)
+    if (myProject.interpolationSettings.getProxyNr() <= 0)
     {
         myProject.logError("No proxy loaded");
         return;
@@ -4814,19 +4848,18 @@ void MainWindow::on_actionFileMeteopointNewCsv_triggered()
 void MainWindow::on_actionNewMeteoGrid_triggered()
 {
     QString xmlName = QFileDialog::getOpenFileName(this, tr("New XML DB meteo grid"), "", tr("xml files (*.xml)"));
-    if (xmlName != "")
+    if (xmlName.isEmpty())
+        return;
+
+    QMessageBox::StandardButton reply;
+    reply = QMessageBox::question(this, "Are you sure?" ,
+                                  "A new meteo grid will be created.",
+                                  QMessageBox::Yes|QMessageBox::No);
+    if (reply == QMessageBox::Yes)
     {
-        QMessageBox::StandardButton reply;
-        reply = QMessageBox::question(this, "Are you sure?" ,
-                                      "A new meteo grid will be created",
-                                      QMessageBox::Yes|QMessageBox::No);
-        if (reply == QMessageBox::Yes)
-        {
-            closeMeteoGrid();
-            newMeteoGrid(xmlName);
-        }
+        closeMeteoGrid();
+        newMeteoGrid(xmlName);
     }
-    return;
 }
 
 
@@ -5227,7 +5260,7 @@ void MainWindow::on_actionPointStyleText_multicolor_triggered()
 
 void MainWindow::on_actionUnmark_all_points_triggered()
 {
-    for (int i = 0; i < myProject.meteoPoints.size(); i++)
+    for (size_t i = 0; i < myProject.meteoPoints.size(); i++)
     {
         myProject.meteoPoints[i].marked = false;
     }
@@ -5255,7 +5288,7 @@ void MainWindow::on_actionExport_MeteoPoints_toCsv_triggered()
         myStream.setRealNumberPrecision(1);
         QString header = "id,name,dataset,state,region,province,municipality,lapse_rate_code,lat,lon,utmx,utmy,altitude,value";
         myStream << header << "\n";
-        for (int i = 0; i < myProject.meteoPoints.size(); i++)
+        for (size_t i = 0; i < myProject.meteoPoints.size(); i++)
         {
             if (! isEqual(myProject.meteoPoints[i].currentValue, NODATA))
             {
@@ -5388,6 +5421,7 @@ void MainWindow::on_actionFileMeteogridDelete_triggered()
         myProject.logWarning(ERROR_STR_MISSING_GRID);
         return;
     }
+
     QMessageBox::StandardButton reply;
     QString dbName = myProject.meteoGridDbHandler->db().databaseName();
     reply = QMessageBox::question(this, "WARNING" ,
@@ -5455,7 +5489,7 @@ void MainWindow::on_actionMeteoGrid_Reverse_color_scale_triggered()
 {
     if (! checkMeteoGridColorScale()) return;
 
-    reverseColorScale(this->meteoGridObj->getRasterPointer()->colorScale);
+    meteoGridObj->getRasterPointer()->colorScale.reverse();
     emit this->meteoGridObj->redrawRequested();
 }
 
@@ -5467,24 +5501,24 @@ void MainWindow::setColorScaleRangeMeteoGrid(bool isFixed)
     if (isFixed)
     {
         // choose minimum
-        float minimum = this->meteoGridObj->getRasterPointer()->colorScale->minimum();
+        float minimum = this->meteoGridObj->getRasterPointer()->colorScale.minimum();
         QString valueStr = editValue("Choose minimum value", QString::number(minimum));
         if (valueStr == "") return;
         minimum = valueStr.toFloat();
 
         // choose maximum
-        float maximum = this->meteoGridObj->getRasterPointer()->colorScale->maximum();
+        float maximum = this->meteoGridObj->getRasterPointer()->colorScale.maximum();
         valueStr = editValue("Choose maximum value", QString::number(maximum));
         if (valueStr == "") return;
         maximum = valueStr.toFloat();
 
         // set range
-        this->meteoGridObj->getRasterPointer()->colorScale->setRange(minimum, maximum);
-        this->meteoGridObj->getRasterPointer()->colorScale->setFixedRange(true);
+        this->meteoGridObj->getRasterPointer()->colorScale.setRange(minimum, maximum);
+        this->meteoGridObj->getRasterPointer()->colorScale.setFixedRange(true);
     }
     else
     {
-        this->meteoGridObj->getRasterPointer()->colorScale->setFixedRange(false);
+        this->meteoGridObj->getRasterPointer()->colorScale.setFixedRange(false);
     }
 
     emit this->meteoGridObj->redrawRequested();
@@ -5510,24 +5544,24 @@ void MainWindow::setColorScaleRangeDEM(bool isFixed)
     if (isFixed)
     {
         // choose minimum
-        float minimum = this->rasterObj->getRasterPointer()->colorScale->minimum();
+        float minimum = this->rasterObj->getRasterPointer()->colorScale.minimum();
         QString valueStr = editValue("Choose minimum value", QString::number(minimum));
         if (valueStr == "") return;
         minimum = valueStr.toFloat();
 
         // choose maximum
-        float maximum = this->rasterObj->getRasterPointer()->colorScale->maximum();
+        float maximum = this->rasterObj->getRasterPointer()->colorScale.maximum();
         valueStr = editValue("Choose maximum value", QString::number(maximum));
         if (valueStr == "") return;
         maximum = valueStr.toFloat();
 
         // set range
-        this->rasterObj->getRasterPointer()->colorScale->setRange(minimum, maximum);
-        this->rasterObj->getRasterPointer()->colorScale->setFixedRange(true);
+        this->rasterObj->getRasterPointer()->colorScale.setRange(minimum, maximum);
+        this->rasterObj->getRasterPointer()->colorScale.setFixedRange(true);
     }
     else
     {
-        this->rasterObj->getRasterPointer()->colorScale->setFixedRange(false);
+        this->rasterObj->getRasterPointer()->colorScale.setFixedRange(false);
     }
 
     emit this->rasterObj->redrawRequested();
@@ -5653,8 +5687,8 @@ void MainWindow::on_actionInterpolationMeteogridGriddingTaskAdd_triggered()
     QDate myLastDate = myProject.meteoGridDbHandler->lastDate();
     if (myLastDate.isNull()) myLastDate = myProject.getCurrentDate();
     if (myFirstDate.isNull()) myFirstDate = myLastDate;
-    QDateTime firstTime(myFirstDate, QTime(1,0,0), Qt::UTC);
-    QDateTime lastTime(myLastDate.addDays(1), QTime(0,0,0), Qt::UTC);
+    QDateTime firstTime(myFirstDate, QTime(1,0,0), QTimeZone::utc());
+    QDateTime lastTime(myLastDate.addDays(1), QTime(0,0,0), QTimeZone::utc());
 
     FormTimePeriod myForm(&firstTime, &lastTime);
     myForm.show();
@@ -5796,7 +5830,7 @@ void MainWindow::searchMeteoPoint(bool isName)
         return;
 
     // initialize
-    for (int i = 0; i < myProject.meteoPoints.size(); i++)
+    for (size_t i = 0; i < myProject.meteoPoints.size(); i++)
     {
         myProject.meteoPoints[i].marked = false;
     }
@@ -5804,7 +5838,7 @@ void MainWindow::searchMeteoPoint(bool isName)
     // mark
     int nrFound = 0;
     QString refString = "";
-    for (int i = 0; i < myProject.meteoPoints.size(); i++)
+    for (size_t i = 0; i < myProject.meteoPoints.size(); i++)
     {
         if (isName)
         {
@@ -5918,9 +5952,9 @@ void MainWindow::on_actionCompute_monthly_data_from_daily_triggered()
     QList <meteoVariable> varToCompute = computeMonthlyDialog.getVariables();
     QDate firstDate = computeMonthlyDialog.getDateFrom();
     QDate lastDate = computeMonthlyDialog.getDateTo();
-    if (myProject.meteoGridDbHandler->getFirstMonthlytDate().isValid() && myProject.meteoGridDbHandler->getLastMonthlyDate().isValid())
+    if (myProject.meteoGridDbHandler->getFirstMonthlyDate().isValid() && myProject.meteoGridDbHandler->getLastMonthlyDate().isValid())
     {
-        if (firstDate >= myProject.meteoGridDbHandler->getFirstMonthlytDate() || lastDate <= myProject.meteoGridDbHandler->getLastMonthlyDate())
+        if (firstDate >= myProject.meteoGridDbHandler->getFirstMonthlyDate() || lastDate <= myProject.meteoGridDbHandler->getLastMonthlyDate())
         {
             QMessageBox::StandardButton reply;
             reply = QMessageBox::question(this, "Are you sure?" ,
@@ -5955,7 +5989,7 @@ void MainWindow::on_actionCompute_daily_from_Hourly_all_triggered()
     }
 
     QList<std::string> idPointList;
-    for (int i = 0; i < myProject.meteoPoints.size(); i++)
+    for (size_t i = 0; i < myProject.meteoPoints.size(); i++)
     {
         idPointList << myProject.meteoPoints[i].id;
     }
@@ -5973,7 +6007,7 @@ void MainWindow::on_actionCompute_daily_from_Hourly_selected_triggered()
     }
 
     QList<std::string> idPointList;
-    for (int i = 0; i < myProject.meteoPoints.size(); i++)
+    for (size_t i = 0; i < myProject.meteoPoints.size(); i++)
     {
         if (myProject.meteoPoints[i].selected)
         {
@@ -5993,7 +6027,8 @@ void MainWindow::on_actionCompute_daily_from_Hourly_selected_triggered()
 
 void MainWindow::computeDailyFromHourly_MeteoPoints(const QList<std::string>& idPointList)
 {
-    if (idPointList.size() == 0) return;
+    if (idPointList.size() == 0)
+        return;
 
     bool isGrid = false;
     bool allPoints = (idPointList.size() == myProject.meteoPoints.size());
@@ -6185,7 +6220,7 @@ void MainWindow::on_actionStatistical_Summary_triggered()
                 {
                     float minValue = statistics::minList(validValues, int(validValues.size()));
                     float maxValue = statistics::maxList(validValues, int(validValues.size()));
-                    for (int i = 0; i < myProject.meteoPoints.size(); i++)
+                    for (size_t i = 0; i < myProject.meteoPoints.size(); i++)
                     {
                         if (minValue == myProject.meteoPoints[i].currentValue)
                         {
@@ -6315,7 +6350,7 @@ void MainWindow::on_actionStatistical_Summary_triggered()
             gis::updateMinMaxRasterGrid(&(myProject.dataRaster));
 
             // [m2] -> [km 2]
-            area = nrValidCells * myProject.dataRaster.header->cellSize * myProject.dataRaster.header->cellSize / 1000000;
+            area = nrValidCells * myProject.dataRaster.header.cellSize * myProject.dataRaster.header.cellSize / 1000000;
             break;
         }
 
@@ -6794,7 +6829,7 @@ void MainWindow::on_actionFileMeteopointData_XMLexport_triggered()
 
     QList<QString> pointSelected;
     bool allPoints = false;
-    for (int i = 0; i < myProject.meteoPoints.size(); i++)
+    for (size_t i = 0; i < myProject.meteoPoints.size(); i++)
     {
         if (myProject.meteoPoints[i].selected)
         {
@@ -6809,9 +6844,9 @@ void MainWindow::on_actionFileMeteopointData_XMLexport_triggered()
     if (allPoints)
     {
         myProject.setProgressBar("Exporting points...", (int)myProject.meteoPoints.size());
-        for (int i = 0; i < myProject.meteoPoints.size(); i++)
+        for (size_t i = 0; i < myProject.meteoPoints.size(); i++)
         {
-            myProject.updateProgressBar(i);
+            myProject.updateProgressBar(int(i));
             if (! myProject.loadXMLExportData(QString::fromStdString(myProject.meteoPoints[i].id), firstTime, lastTime))
             {
                     myProject.logError();
@@ -6989,7 +7024,7 @@ void MainWindow::on_actionWaterTable_computeSingleWell_triggered()
     }
 
     QList<QString> wellsId;
-    for (int i = 0; i < myProject.wellPoints.size(); i++)
+    for (size_t i = 0; i < myProject.wellPoints.size(); i++)
     {
         wellsId.append(myProject.wellPoints[i].getId());
     }
@@ -7001,7 +7036,7 @@ void MainWindow::on_actionWaterTable_computeSingleWell_triggered()
 
     QString selectedId = selectWell.getIdSelected();
     int selectedIndex = NODATA;
-    for (int i = 0; i < myProject.wellPoints.size(); i++)
+    for (size_t i = 0; i < myProject.wellPoints.size(); i++)
     {
         QString id = myProject.wellPoints[i].getId();
         if (id == selectedId)
@@ -7011,7 +7046,7 @@ void MainWindow::on_actionWaterTable_computeSingleWell_triggered()
                     myProject.logError("The selected well " + id + " has not data. Import data before.");
                     return;
             }
-            selectedIndex = i;
+            selectedIndex = int(i);
             break;
         }
     }
@@ -7062,7 +7097,7 @@ void MainWindow::on_actionWaterTable_computeAllWells_triggered()
     myProject.waterTableList.clear();
     myProject.setProgressBar("Computing well...", int(myProject.wellPoints.size()));
 
-    for (int i = 0; i < myProject.wellPoints.size(); i++)
+    for (size_t i = 0; i < myProject.wellPoints.size(); i++)
     {
         QString idStr = myProject.wellPoints[i].getId();
         if (myProject.wellPoints[i].getObsDepthNr() == 0)
@@ -7071,7 +7106,7 @@ void MainWindow::on_actionWaterTable_computeAllWells_triggered()
             continue;
         }
 
-        if (! myProject.waterTableComputeSingleWell(i))
+        if (! myProject.waterTableComputeSingleWell(int(i)))
         {
             myProject.logInfo("Error in computing well: " + idStr);
             continue;
@@ -7088,7 +7123,7 @@ void MainWindow::on_actionWaterTable_computeAllWells_triggered()
             wellsListObj[i]->SquareObject::setToolTip(text);
         }
 
-        myProject.updateProgressBar(i);
+        myProject.updateProgressBar(int(i));
     }
 
     myProject.closeProgressBar();
@@ -7255,7 +7290,7 @@ void MainWindow::on_actionMark_macro_area_stations_triggered()
 
 void MainWindow::on_actionAll_Selected_triggered()
 {
-    for (int i = 0; i < myProject.meteoPoints.size(); i++)
+    for (size_t i = 0; i < myProject.meteoPoints.size(); i++)
     {
         if (currentPointsVisualization == showCurrentVariable)
         {
@@ -7274,7 +7309,7 @@ void MainWindow::on_actionAll_Selected_triggered()
 
 void MainWindow::on_actionSelect_All_not_marked_triggered()
 {
-    for (int i = 0; i < myProject.meteoPoints.size(); i++)
+    for (size_t i = 0; i < myProject.meteoPoints.size(); i++)
     {
         if (! myProject.meteoPoints[i].marked)
         {
@@ -7314,7 +7349,7 @@ void MainWindow::on_action_deselect_with_criteria_triggered()
 
 void MainWindow::on_action_deselect_Marked_triggered()
 {
-    for (int i = 0; i < myProject.meteoPoints.size(); i++)
+    for (size_t i = 0; i < myProject.meteoPoints.size(); i++)
     {
         if (myProject.meteoPoints[i].marked)
             myProject.meteoPoints[i].selected = false;
@@ -7460,7 +7495,7 @@ void MainWindow::on_actionExport_selected_points_triggered()
     }
 
     bool hasSelected = false;
-    for (int i = 0; i < myProject.meteoPoints.size(); i++)
+    for (size_t i = 0; i < myProject.meteoPoints.size(); i++)
     {
         if (myProject.meteoPoints[i].selected)
         {
@@ -7500,7 +7535,7 @@ void MainWindow::on_actionMeteoPointsAssign_altitude_from_DEM_triggered()
         return;
     }
 
-    DialogCellSize cellSizeDialog(myProject.DEM.header->cellSize);
+    DialogCellSize cellSizeDialog(myProject.DEM.header.cellSize);
     if (cellSizeDialog.result() != QDialog::Accepted)
         return;
 
@@ -7530,7 +7565,7 @@ void MainWindow::on_actionClimate_Copy_to_Elaboration_triggered()
         return;
     }
 
-    for (int i = 0; i < myProject.meteoPoints.size(); i++)
+    for (size_t i = 0; i < myProject.meteoPoints.size(); i++)
     {
         myProject.meteoPoints[i].elaboration = myProject.meteoPoints[i].climate;
     }

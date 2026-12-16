@@ -4,7 +4,7 @@
 %{!?srcarchivename: %global srcarchivename %{name}-%{version}-%{releaseno}}
 
 Name:           PRAGA
-Version:        2.1.8
+Version:        2.2.0
 Release:        %{releaseno}%{?dist}
 Summary:        PRogram for AGrometeorological Analysis
 
@@ -57,6 +57,9 @@ cp -a bin/PRAGA %{buildroot}/%{_bindir}/
 
 
 %changelog
+* Wed Dec 16 2026 Fausto Tomei <ftomei@arpae.it> - 2.2.0-1
+- Release 2.2.0
+
 * Fri Oct 16 2026 Fausto Tomei <ftomei@arpae.it> - 2.1.8-1
 - Release 2.1.8
 

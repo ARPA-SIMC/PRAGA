@@ -110,7 +110,11 @@ void Mais::Viraggio(Stazione& stazione, const Parametri& parametri)
 void Mais::Fioritura(const Stazione& stazione, const Parametri& parametri)
 {
     long i = long(m_faseFenologica.size()) - 1;
-	m_faseFenologica[i] += .5 * ( TassoCrescitaFoglie(stazione.Tn(i)) + TassoCrescitaFoglie(stazione.Tx(i)) ) / ( m_numeroFoglieTotali +1. - m_numeroFoglieEmerse );
+    if (stazione.Tn(i) != parametri.dato_mancante && stazione.Tx(i) != parametri.dato_mancante)
+    {
+        m_faseFenologica[i] += .5 * ( TassoCrescitaFoglie(stazione.Tn(i)) + TassoCrescitaFoglie(stazione.Tx(i)) )
+                           / ( m_numeroFoglieTotali +1. - m_numeroFoglieEmerse );
+    }
 }
 
 // routine per il calcolo della data di m_maturazione fisiologica del mais

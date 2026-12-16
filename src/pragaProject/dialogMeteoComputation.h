@@ -74,7 +74,7 @@ class DialogMeteoComputation : public QDialog
 
 
     public:
-        DialogMeteoComputation(QSettings *settings, bool isMeteoGridLoaded, bool isMeteoPointLoaded, bool isAnomaly, bool isSaveClima);
+        DialogMeteoComputation(QSettings *settings_, bool isMeteoGridLoaded, bool isMeteoPointLoaded, bool isAnomaly_, bool isSaveClima_);
         void done(bool res);
 
         void displayPeriod(const QString value);
@@ -94,7 +94,7 @@ class DialogMeteoComputation : public QDialog
         void changeOffsetDate();
 
         bool getIsMeteoGrid() const { return isMeteoGrid; }
-        QList<QString> getElabSaveList() { return saveClimaLayout.getList(); }
+        QList<QString> getElabSaveList() const { return saveClimaLayout.getList(); }
 
 };
 
